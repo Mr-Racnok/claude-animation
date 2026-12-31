@@ -1,0 +1,514 @@
+{
+ "description": "Batas rotasi delta dari rest (derajat, euler XYZ). \"semantics\" = gerak tubuh (sumbu+sign hasil probe); \"xyz\" = batas pada sumbu lokal. Tulang paha/betis (LeftLeg/RightLeg/LeftUpLeg/RightUpLeg) = IK 2-tulang, dibatasi geometri (bukan semantic).",
+ "eulerOrder": "XYZ",
+ "ikBones": [
+  "mixamorig1LeftUpLeg",
+  "mixamorig1RightUpLeg",
+  "mixamorig1LeftLeg",
+  "mixamorig1RightLeg"
+ ],
+ "limits": {
+  "mixamorig1Hips": {
+   "semantics": {
+    "pitch": [
+     -20,
+     20
+    ],
+    "yaw": [
+     -15,
+     15
+    ],
+    "roll": [
+     -15,
+     15
+    ]
+   },
+   "axes": {
+    "pitch": {
+     "axis": "z",
+     "sign": 1
+    },
+    "yaw": {
+     "axis": "x",
+     "sign": 1
+    },
+    "roll": {
+     "axis": "y",
+     "sign": -1
+    }
+   },
+   "xyz": {
+    "min": [
+     -15,
+     -15,
+     -20
+    ],
+    "max": [
+     15,
+     15,
+     20
+    ]
+   }
+  },
+  "mixamorig1Spine": {
+   "semantics": {
+    "pitch": [
+     -25,
+     25
+    ],
+    "yaw": [
+     -20,
+     20
+    ]
+   },
+   "axes": {
+    "pitch": {
+     "axis": "z",
+     "sign": 1
+    },
+    "yaw": {
+     "axis": "x",
+     "sign": 1
+    }
+   },
+   "xyz": {
+    "min": [
+     -20,
+     0,
+     -25
+    ],
+    "max": [
+     20,
+     0,
+     25
+    ]
+   }
+  },
+  "mixamorig1Spine2": {
+   "semantics": {
+    "pitch": [
+     -30,
+     30
+    ],
+    "yaw": [
+     -30,
+     30
+    ]
+   },
+   "axes": {
+    "pitch": {
+     "axis": "z",
+     "sign": 1
+    },
+    "yaw": {
+     "axis": "x",
+     "sign": 1
+    }
+   },
+   "xyz": {
+    "min": [
+     -30,
+     0,
+     -30
+    ],
+    "max": [
+     30,
+     0,
+     30
+    ]
+   }
+  },
+  "mixamorig1Neck": {
+   "semantics": {
+    "pitch": [
+     -30,
+     30
+    ],
+    "yaw": [
+     -30,
+     30
+    ]
+   },
+   "axes": {
+    "pitch": {
+     "axis": "z",
+     "sign": 1
+    },
+    "yaw": {
+     "axis": "x",
+     "sign": 1
+    }
+   },
+   "xyz": {
+    "min": [
+     -30,
+     0,
+     -30
+    ],
+    "max": [
+     30,
+     0,
+     30
+    ]
+   }
+  },
+  "mixamorig1Head": {
+   "semantics": {
+    "pitch": [
+     -20,
+     25
+    ],
+    "yaw": [
+     -40,
+     40
+    ]
+   },
+   "axes": {
+    "pitch": {
+     "axis": "z",
+     "sign": 1
+    },
+    "yaw": {
+     "axis": "x",
+     "sign": 1
+    }
+   },
+   "xyz": {
+    "min": [
+     -40,
+     0,
+     -20
+    ],
+    "max": [
+     40,
+     0,
+     25
+    ]
+   }
+  },
+  "mixamorig1LeftShoulder": {
+   "semantics": {
+    "pitch": [
+     -25,
+     25
+    ],
+    "abduct": [
+     -15,
+     15
+    ]
+   },
+   "axes": {
+    "pitch": {
+     "axis": "y",
+     "sign": -1
+    },
+    "abduct": {
+     "axis": "z",
+     "sign": -1
+    }
+   },
+   "xyz": {
+    "min": [
+     0,
+     -25,
+     -15
+    ],
+    "max": [
+     0,
+     25,
+     15
+    ]
+   }
+  },
+  "mixamorig1RightShoulder": {
+   "semantics": {
+    "pitch": [
+     -25,
+     25
+    ],
+    "abduct": [
+     -15,
+     15
+    ]
+   },
+   "axes": {
+    "pitch": {
+     "axis": "z",
+     "sign": 1
+    },
+    "abduct": {
+     "axis": "y",
+     "sign": -1
+    }
+   },
+   "xyz": {
+    "min": [
+     0,
+     -15,
+     -25
+    ],
+    "max": [
+     0,
+     15,
+     25
+    ]
+   }
+  },
+  "mixamorig1LeftArm": {
+   "semantics": {
+    "pitch": [
+     -100,
+     100
+    ],
+    "abduct": [
+     -20,
+     45
+    ]
+   },
+   "axes": {
+    "pitch": {
+     "axis": "x",
+     "sign": -1
+    },
+    "abduct": {
+     "axis": "y",
+     "sign": -1
+    }
+   },
+   "xyz": {
+    "min": [
+     -100,
+     -45,
+     0
+    ],
+    "max": [
+     100,
+     20,
+     0
+    ]
+   }
+  },
+  "mixamorig1RightArm": {
+   "semantics": {
+    "pitch": [
+     -100,
+     100
+    ],
+    "abduct": [
+     -20,
+     45
+    ]
+   },
+   "axes": {
+    "pitch": {
+     "axis": "z",
+     "sign": 1
+    },
+    "abduct": {
+     "axis": "y",
+     "sign": -1
+    }
+   },
+   "xyz": {
+    "min": [
+     0,
+     -45,
+     -100
+    ],
+    "max": [
+     0,
+     20,
+     100
+    ]
+   }
+  },
+  "mixamorig1LeftForeArm": {
+   "semantics": {
+    "flex": [
+     0,
+     130
+    ]
+   },
+   "axes": {
+    "flex": {
+     "axis": "z",
+     "sign": 1
+    }
+   },
+   "xyz": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     0,
+     0,
+     130
+    ]
+   }
+  },
+  "mixamorig1RightForeArm": {
+   "semantics": {
+    "flex": [
+     0,
+     130
+    ]
+   },
+   "axes": {
+    "flex": {
+     "axis": "y",
+     "sign": 1
+    }
+   },
+   "xyz": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     0,
+     130,
+     0
+    ]
+   }
+  },
+  "mixamorig1LeftUpLeg": {
+   "semantics": {
+    "pitch": [
+     -80,
+     60
+    ],
+    "abduct": [
+     -25,
+     25
+    ]
+   },
+   "axes": {
+    "pitch": {
+     "axis": "z",
+     "sign": 1
+    },
+    "abduct": {
+     "axis": "y",
+     "sign": 1
+    }
+   },
+   "xyz": {
+    "min": [
+     0,
+     -25,
+     -80
+    ],
+    "max": [
+     0,
+     25,
+     60
+    ]
+   }
+  },
+  "mixamorig1RightUpLeg": {
+   "semantics": {
+    "pitch": [
+     -80,
+     60
+    ],
+    "abduct": [
+     -25,
+     25
+    ]
+   },
+   "axes": {
+    "pitch": {
+     "axis": "y",
+     "sign": 1
+    },
+    "abduct": {
+     "axis": "z",
+     "sign": 1
+    }
+   },
+   "xyz": {
+    "min": [
+     0,
+     -80,
+     -25
+    ],
+    "max": [
+     0,
+     60,
+     25
+    ]
+   }
+  },
+  "mixamorig1LeftFoot": {
+   "semantics": {
+    "dorsi": [
+     -40,
+     40
+    ],
+    "yaw": [
+     -20,
+     20
+    ]
+   },
+   "axes": {
+    "dorsi": {
+     "axis": "z",
+     "sign": 1
+    },
+    "yaw": {
+     "axis": "x",
+     "sign": 1
+    }
+   },
+   "xyz": {
+    "min": [
+     -20,
+     0,
+     -40
+    ],
+    "max": [
+     20,
+     0,
+     40
+    ]
+   }
+  },
+  "mixamorig1RightFoot": {
+   "semantics": {
+    "dorsi": [
+     -40,
+     40
+    ],
+    "yaw": [
+     -20,
+     20
+    ]
+   },
+   "axes": {
+    "dorsi": {
+     "axis": "z",
+     "sign": 1
+    },
+    "yaw": {
+     "axis": "y",
+     "sign": -1
+    }
+   },
+   "xyz": {
+    "min": [
+     0,
+     -20,
+     -40
+    ],
+    "max": [
+     0,
+     20,
+     40
+    ]
+   }
+  }
+ }
+}

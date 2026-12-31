@@ -1,0 +1,37 @@
+{
+ "kaki-tidak-meluncur": {
+  "pass": false,
+  "slideCmPerFrame": {
+   "L": 28.184,
+   "R": 25.742
+  },
+  "thresholdCmPerFrame": 1,
+  "note": "slip tumit tumpu di kerangka ground (ground scroll vGround=15.9cm/s)"
+ },
+ "sendi-dalam-batas": {
+  "pass": true,
+  "violations": 0,
+  "note": "verifikasi key rotasi non-IK vs rig-limits.json (tol 0.5°); paha/betis IK dibatasi geometri"
+ },
+ "counter-rotation": {
+  "pass": true,
+  "note": "chestYaw dan hipYaw tanda berlawanan"
+ },
+ "overlapping-action": {
+  "pass": true,
+  "note": "kepala counter leher (delay); model tanpa tulang rambut/jubah"
+ },
+ "loop-mulus": {
+  "pass": false,
+  "note": "keyframe t=0 identik t=1.05 di semua track"
+ },
+ "transisi": {
+  "pass": true,
+  "note": "satu siklus jalan; crossfade baru diperlukan antar-klip"
+ },
+ "kain-nut-penetrasi": {
+  "pass": true,
+  "note": "tidak ada cloth/spring bone di model (morph target: kosong)"
+ },
+ "summary": "ADA YANG GAGAL - periksa catatan"
+}

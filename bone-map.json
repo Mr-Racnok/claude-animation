@@ -1,0 +1,225 @@
+{
+ "source": "model.fbx",
+ "note": "Peta nama tulang yang benar-benar terbaca Three.js dari model.fbx (prefix \"mixamorig1\"). Asumsikan sumbu, jangan menebak — lihat probeSigns.",
+ "canonical": {
+  "hips": "mixamorig1Hips",
+  "spine": "mixamorig1Spine",
+  "spine1": "mixamorig1Spine1",
+  "spine2": "mixamorig1Spine2",
+  "neck": "mixamorig1Neck",
+  "head": "mixamorig1Head",
+  "leftShoulder": "mixamorig1LeftShoulder",
+  "leftUpperArm": "mixamorig1LeftArm",
+  "leftLowerArm": "mixamorig1LeftForeArm",
+  "leftHand": "mixamorig1LeftHand",
+  "rightShoulder": "mixamorig1RightShoulder",
+  "rightUpperArm": "mixamorig1RightArm",
+  "rightLowerArm": "mixamorig1RightForeArm",
+  "rightHand": "mixamorig1RightHand",
+  "leftUpperLeg": "mixamorig1LeftUpLeg",
+  "leftLowerLeg": "mixamorig1LeftLeg",
+  "leftFoot": "mixamorig1LeftFoot",
+  "leftToes": "mixamorig1LeftToeBase",
+  "rightUpperLeg": "mixamorig1RightUpLeg",
+  "rightLowerLeg": "mixamorig1RightLeg",
+  "rightFoot": "mixamorig1RightFoot",
+  "rightToes": "mixamorig1RightToeBase"
+ },
+ "probeSigns": {
+  "mixamorig1Hips": {
+   "roll": {
+    "axis": "y",
+    "sign": -1,
+    "score": 0
+   },
+   "pitch": {
+    "axis": "z",
+    "sign": 1,
+    "score": 3.66
+   },
+   "yaw": {
+    "axis": "x",
+    "sign": 1,
+    "score": 4.02
+   }
+  },
+  "mixamorig1Spine": {
+   "pitch": {
+    "axis": "z",
+    "sign": 1,
+    "score": 17.66
+   },
+   "yaw": {
+    "axis": "x",
+    "sign": 1,
+    "score": 3.75
+   }
+  },
+  "mixamorig1Spine2": {
+   "pitch": {
+    "axis": "z",
+    "sign": 1,
+    "score": 11.08
+   },
+   "yaw": {
+    "axis": "x",
+    "sign": 1,
+    "score": 3.06
+   }
+  },
+  "mixamorig1Neck": {
+   "pitch": {
+    "axis": "z",
+    "sign": 1,
+    "score": 1.33
+   },
+   "yaw": {
+    "axis": "x",
+    "sign": 1,
+    "score": 2.65
+   }
+  },
+  "mixamorig1Head": {
+   "pitch": {
+    "axis": "z",
+    "sign": 1,
+    "score": 1.01
+   },
+   "yaw": {
+    "axis": "x",
+    "sign": 1,
+    "score": 2.01
+   }
+  },
+  "mixamorig1LeftShoulder": {
+   "pitch": {
+    "axis": "y",
+    "sign": -1,
+    "score": -6.38
+   },
+   "abduct": {
+    "axis": "z",
+    "sign": -1,
+    "score": -104.32
+   }
+  },
+  "mixamorig1RightShoulder": {
+   "pitch": {
+    "axis": "z",
+    "sign": 1,
+    "score": 40.4
+   },
+   "abduct": {
+    "axis": "y",
+    "sign": -1,
+    "score": -4.93
+   }
+  },
+  "mixamorig1LeftArm": {
+   "pitch": {
+    "axis": "x",
+    "sign": -1,
+    "score": -5.1
+   },
+   "abduct": {
+    "axis": "y",
+    "sign": -1,
+    "score": -0.09
+   }
+  },
+  "mixamorig1RightArm": {
+   "pitch": {
+    "axis": "z",
+    "sign": 1,
+    "score": 35.02
+   },
+   "abduct": {
+    "axis": "y",
+    "sign": -1,
+    "score": -0.91
+   }
+  },
+  "mixamorig1LeftForeArm": {
+   "flex": {
+    "axis": "z",
+    "sign": 1,
+    "score": 18.09
+   }
+  },
+  "mixamorig1RightForeArm": {
+   "flex": {
+    "axis": "y",
+    "sign": 1,
+    "score": 0
+   }
+  },
+  "mixamorig1LeftUpLeg": {
+   "abduct": {
+    "axis": "y",
+    "sign": 1,
+    "score": 0.43
+   },
+   "pitch": {
+    "axis": "z",
+    "sign": 1,
+    "score": 4.35
+   }
+  },
+  "mixamorig1RightUpLeg": {
+   "abduct": {
+    "axis": "z",
+    "sign": 1,
+    "score": 33.68
+   },
+   "pitch": {
+    "axis": "y",
+    "sign": 1,
+    "score": 0.73
+   }
+  },
+  "mixamorig1LeftLeg": {
+   "flex": {
+    "axis": "x",
+    "sign": 1,
+    "score": 18.07
+   }
+  },
+  "mixamorig1RightLeg": {
+   "flex": {
+    "axis": "x",
+    "sign": 1,
+    "score": 16.82
+   }
+  },
+  "mixamorig1LeftFoot": {
+   "dorsi": {
+    "axis": "z",
+    "sign": 1,
+    "score": 20.97
+   },
+   "yaw": {
+    "axis": "x",
+    "sign": 1,
+    "score": 1.91
+   }
+  },
+  "mixamorig1RightFoot": {
+   "dorsi": {
+    "axis": "z",
+    "sign": 1,
+    "score": 23.09
+   },
+   "yaw": {
+    "axis": "y",
+    "sign": -1,
+    "score": -2.56
+   }
+  }
+ },
+ "forwardWorld": [
+  0.0881,
+  0,
+  0.9961
+ ],
+ "gaitAxis": "fwd (≈ +z dunia)"
+}
