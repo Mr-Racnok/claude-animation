@@ -1,0 +1,19 @@
+{
+  "climbSpeedMps": 0.46,
+  "rungSpacingCm": 31.9,
+  "maxHandSlipCmPerFrame": 0.186,
+  "maxFootSlipCmPerFrame": 0,
+  "maxArmIkMissCm": 0.29,
+  "maxLegIkMissCm": 0.01,
+  "kneeClearanceFromLadderCm": 0.6,
+  "kneeDeg": [
+    46,
+    123
+  ],
+  "elbowDeg": [
+    13,
+    117
+  ],
+  "loopClosed": true,
+  "pass": true
+}

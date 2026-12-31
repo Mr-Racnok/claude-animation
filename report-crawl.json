@@ -1,0 +1,23 @@
+{
+  "speedMps": 0.5,
+  "strideCm": 55.2,
+  "maxHandSlipCmPerFrame": 0.001,
+  "maxKneeSlipCmPerFrame": 0,
+  "maxArmIkMissCm": 0.01,
+  "maxKneeIkMissCm": 0.01,
+  "lowestMeshCm": 0.1,
+  "kneeDeg": [
+    82,
+    124
+  ],
+  "elbowDeg": [
+    27,
+    98
+  ],
+  "hipHeightRangeCm": [
+    44.8,
+    48.1
+  ],
+  "loopClosed": true,
+  "pass": true
+}

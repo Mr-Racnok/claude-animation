@@ -225,10 +225,16 @@ Butuh `npm install three` dan `pip install pillow`.
 | Perintah | Hasil |
 | --- | --- |
 | `node .claude/skills/animasi-karakter-3d/scripts/walk.mjs model.fbx` | clips/walk.json, report-walk.json |
+| `node .claude/skills/animasi-karakter-3d/scripts/run.mjs model.fbx` | clips/run.json, report-run.json |
 | `node .claude/skills/animasi-karakter-3d/scripts/sit.mjs model.fbx` | clips/sit.json (jalan, putar, duduk), report-sit.json |
-| `python .claude/skills/animasi-karakter-3d/scripts/render.py` | preview.png dari render terakhir |
+| `node .claude/skills/animasi-karakter-3d/scripts/swim.mjs model.fbx` | clips/swim.json (renang gaya bebas), report-swim.json |
+| `node .claude/skills/animasi-karakter-3d/scripts/crawl.mjs model.fbx` | clips/crawl.json (merangkak tangan & lutut), report-crawl.json |
+| `node .claude/skills/animasi-karakter-3d/scripts/jump.mjs model.fbx` | clips/jump.json (loncat di tempat), report-jump.json |
+| `node .claude/skills/animasi-karakter-3d/scripts/climb.mjs model.fbx` | clips/climb.json (memanjat tangga vertikal), report-climb.json |
+| `node .claude/skills/animasi-karakter-3d/scripts/render.mjs [preview.png]` | preview PNG dari frames.json (pure Node + pngjs) |
+| `python .claude/skills/animasi-karakter-3d/scripts/render.py` | preview.png dari render terakhir (Pillow) |
 
-Untuk melihat gerakan: salin `scripts/viewer.html` ke folder proyek, jalankan `npx serve`, buka `/viewer.html?clip=walk` atau `?clip=sit`.
+Untuk melihat gerakan: salin `scripts/viewer.html` ke folder proyek, jalankan `npx serve`, buka `/viewer.html?clip=walk`, `?clip=run`, `?clip=sit`, `?clip=swim`, `?clip=crawl`, `?clip=jump`, atau `?clip=climb`.
 
 Sudah diuji hanya pada satu rig Mixamo berformat FBX. GLB belum didukung script. walk.mjs masih mengandalkan nama Mixamo. rig-limits.json belum dipakai script.
 

@@ -1,19 +1,37 @@
-<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Walk viewer</title>
-<style>body{margin:0;overflow:hidden;background:#1b1d22}</style>
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Animation viewer</title>
+<style>
+  body{margin:0;overflow:hidden;background:#1b1d22;font-family:system-ui,sans-serif}
+  #hud{position:fixed;top:14px;left:14px;display:flex;flex-wrap:wrap;gap:6px;z-index:10}
+  #hud a{padding:6px 12px;border-radius:8px;background:rgba(255,255,255,.1);color:#d7dce6;text-decoration:none;font-size:13px;font-weight:600;backdrop-filter:blur(6px)}
+  #hud a:hover{background:rgba(255,255,255,.2)}
+  #hud a.active{background:#4f8cff;color:#fff}
+</style>
+<nav id="hud">
+  <a href="?clip=walk" data-clip="walk">Walk</a>
+  <a href="?clip=run" data-clip="run">Run</a>
+  <a href="?clip=sit" data-clip="sit">Sit</a>
+  <a href="?clip=swim" data-clip="swim">Swim</a>
+  <a href="?clip=crawl" data-clip="crawl">Crawl</a>
+  <a href="?clip=jump" data-clip="jump">Jump</a>
+  <a href="?clip=climb" data-clip="climb">Climb</a>
+</nav>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+const name = new URLSearchParams(location.search).get('clip') || 'walk';
+document.title = `Animation viewer — ${name}`;
+document.querySelector(`#hud a[data-clip="${name}"]`)?.classList.add('active');
 const r = new THREE.WebGLRenderer({ antialias: true }); document.body.append(r.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 1, 1, 5000);
 cam.position.set(380, 140, 160);
 const ctl = new OrbitControls(cam, r.domElement); ctl.target.set(0, 90, 0); ctl.update();
 scene.add(new THREE.HemisphereLight(0xffffff, 0x333344, 2.5));
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.0); dirLight.position.set(200, 350, 180); scene.add(dirLight);
 const grid = new THREE.GridHelper(1000, 20, 0x888888, 0x444444); scene.add(grid);
 const resize = () => { r.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
-const name = new URLSearchParams(location.search).get('clip') || 'walk';
 const [obj, clip] = await Promise.all([new FBXLoader().loadAsync('model.fbx'), fetch(`clips/${name}.json`).then(x => x.json())]);
 scene.add(obj);
 const q = new THREE.Quaternion(), e = new THREE.Euler(), rad = THREE.MathUtils.degToRad;
@@ -32,10 +50,51 @@ action.play();
 const b = clip.props?.bench;
 if (b) { const m = new THREE.Mesh(new THREE.BoxGeometry(b.half * 2, 6, b.z1 - b.z0), new THREE.MeshStandardMaterial({ color: 0x96643c }));
   m.position.set(0, b.top - 3, (b.z0 + b.z1) / 2); scene.add(m); }
+let waterGrid = null, ladderRungs = null;
+const w = clip.props?.water;
+const lad = clip.props?.ladder;
+if (w) {
+  scene.background = new THREE.Color(0x132230);
+  const surf = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200),
+    new THREE.MeshPhysicalMaterial({ color: 0x2699e6, transparent: true, opacity: 0.24, roughness: 0.15, side: THREE.DoubleSide, depthWrite: false }));
+  surf.rotation.x = -Math.PI / 2; surf.position.y = w.y; scene.add(surf);
+  waterGrid = new THREE.GridHelper(1000, 20, 0x55bbff, 0x226699);
+  waterGrid.position.y = w.y + 0.2; waterGrid.material.transparent = true; waterGrid.material.opacity = 0.35;
+  scene.add(waterGrid);
+  cam.position.set(330, w.y + 115, 200); ctl.target.set(0, w.y - 6, 15); ctl.update();
+} else if (lad) {
+  grid.visible = false;
+  const railMat = new THREE.MeshStandardMaterial({ color: 0xa67340, roughness: 0.65 });
+  const rungMat = new THREE.MeshStandardMaterial({ color: 0xc9965b, roughness: 0.55 });
+  for (const sx of [-lad.halfWidth, lad.halfWidth]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(4.5, 620, 6.5), railMat);
+    rail.position.set(sx, 120, lad.z); scene.add(rail);
+  }
+  ladderRungs = new THREE.Group();
+  const rungGeo = new THREE.CylinderGeometry(1.9, 1.9, lad.halfWidth * 2, 16);
+  rungGeo.rotateZ(Math.PI / 2);
+  for (let m = -6; m <= 12; m++) {
+    const rung = new THREE.Mesh(rungGeo, rungMat);
+    rung.position.set(0, lad.y0 + m * lad.rungSpacing, lad.z);
+    ladderRungs.add(rung);
+  }
+  scene.add(ladderRungs);
+  cam.position.set(310, 145, -165); ctl.target.set(0, 108, 22); ctl.update();
+} else if (name === 'crawl') {
+  cam.position.set(270, 95, 130); ctl.target.set(0, 35, 10); ctl.update();
+} else if (name === 'jump') {
+  cam.position.set(420, 155, 190); ctl.target.set(0, 115, 0); ctl.update();
+}
 const timer = new THREE.Clock(); let z = 0;
 r.setAnimationLoop(() => {
   const dt = timer.getDelta(); mixer.update(dt);
-  z = (z + (clip.params?.speedCmPerS || 0) * dt) % 50; grid.position.z = -z; // lantai bergerak secepat langkah
+  z = (z + (clip.params?.speedCmPerS || 0) * dt) % 50;
+  grid.position.z = -z;
+  if (waterGrid) waterGrid.position.z = -z;
+  if (ladderRungs && lad) {
+    // Sinkron langsung dengan action.time agar pegangan tangan & pijakan kaki 100% terkunci tanpa drift
+    ladderRungs.position.y = -((action.time * (clip.params?.climbSpeedCmPerS || 0)) % lad.rungSpacing);
+  }
   r.render(scene, cam);
 });
 </script>
