@@ -7,7 +7,7 @@
   "maxArmIkMissCm": 0.01,
   "wristDepthBelowWaterCm": 43.9,
   "wristPeakAboveWaterCm": 11,
-  "elbowPeakAboveWaterCm": 26.8,
+  "elbowPeakAboveWaterCm": 27,
   "kickAnkleRangeRelWaterCm": [
     -43.3,
     4.5
@@ -17,8 +17,8 @@
     23
   ],
   "elbowDeg": [
-    35,
-    105
+    48,
+    108
   ],
   "loopClosed": true,
   "pass": true

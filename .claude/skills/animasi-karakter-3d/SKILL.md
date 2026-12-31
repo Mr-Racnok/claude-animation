@@ -231,12 +231,13 @@ Butuh `npm install three` dan `pip install pillow`.
 | `node .claude/skills/animasi-karakter-3d/scripts/crawl.mjs model.fbx` | clips/crawl.json (merangkak tangan & lutut), report-crawl.json |
 | `node .claude/skills/animasi-karakter-3d/scripts/jump.mjs model.fbx` | clips/jump.json (loncat di tempat), report-jump.json |
 | `node .claude/skills/animasi-karakter-3d/scripts/climb.mjs model.fbx` | clips/climb.json (memanjat tangga vertikal), report-climb.json |
+| `node .claude/skills/animasi-karakter-3d/scripts/hands-preview.mjs model.fbx` | preview-hands.png (close-up 6 preset 30 tulang jari kiri & kanan) |
 | `node .claude/skills/animasi-karakter-3d/scripts/render.mjs [preview.png]` | preview PNG dari frames.json (pure Node + pngjs) |
 | `python .claude/skills/animasi-karakter-3d/scripts/render.py` | preview.png dari render terakhir (Pillow) |
 
 Untuk melihat gerakan: salin `scripts/viewer.html` ke folder proyek, jalankan `npx serve`, buka `/viewer.html?clip=walk`, `?clip=run`, `?clip=sit`, `?clip=swim`, `?clip=crawl`, `?clip=jump`, atau `?clip=climb`.
 
-Sudah diuji hanya pada satu rig Mixamo berformat FBX. GLB belum didukung script. walk.mjs masih mengandalkan nama Mixamo. rig-limits.json belum dipakai script.
+Seluruh 7 script kini memakai `rig.mjs` terpadu (50 tulang: 18 tubuh inti + 2 clavicle bahu + 30 tulang jari dengan 6 preset pose + *wrist follow-through*). Sudah diuji pada rig Mixamo berformat FBX (`model.fbx`). GLB belum didukung script. `rig-limits.json` belum dipakai langsung oleh script.
 
 ## 17. Aturan dari kegagalan nyata
 

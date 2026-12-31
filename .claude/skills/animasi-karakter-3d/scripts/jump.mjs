@@ -9,7 +9,7 @@ import { writeFileSync, readFileSync } from 'node:fs';
 import { THREE, V, rad, deg, clamp, lerp, smooth, qAxis, loadRig, recorder } from './rig.mjs';
 
 const rig = loadRig(process.argv[2] || 'model.fbx');
-const { B, rest, reset, setWorld, turn, leg, wp, wq } = rig;
+const { B, rest, reset, setWorld, turn, leg, setClavicle, setArmDirs, bendWrist, setHandBlend, wp, wq } = rig;
 const k = rig.height / 177;
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 
@@ -120,27 +120,14 @@ function footAt(t) {
   return { ...rollBall(pitch), grounded: true, onBall: landU < 0.98 };
 }
 
-// Orientasi lengan berbasis basis ortonormal (aman dari -60° sampai +145° di atas kepala tanpa twist!)
-function setArm(side, sx, swingDeg, elbowDeg, outDeg) {
-  const U = side + 'UpperArm', E = side + 'LowerArm', H = side + 'Hand';
+// Orientasi lengan berbasis basis ortonormal + wrist follow-through + 30 tulang jari dinamis
+function setArm(side, sx, swingDeg, elbowDeg, outDeg, wristFlex, wristRad, handA, handB, handAlpha) {
   const sw = rad(swingDeg), el = rad(elbowDeg), out = rad(outDeg);
   const uDir = V(sx * Math.sin(out), -Math.cos(sw), Math.sin(sw)).normalize();
   const fDir = V(sx * Math.sin(out) * 0.55, -Math.cos(sw + el), Math.sin(sw + el)).normalize();
-
-  // Sumbu engsel siku (telapak menghadap ke dalam): sx * (uDir x fDir)
-  let hinge = uDir.clone().cross(fDir).multiplyScalar(sx);
-  if (hinge.lengthSq() < 1e-4) hinge = V(-sx, 0, 0);
-  hinge.normalize();
-
-  const uX = uDir.clone().cross(hinge).normalize();
-  const uZ = uX.clone().cross(uDir).normalize();
-  setWorld(U, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(uX, uDir, uZ)));
-
-  const fX = fDir.clone().cross(hinge).normalize();
-  const fZ = fX.clone().cross(fDir).normalize();
-  const qF = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(fX, fDir, fZ));
-  setWorld(E, qF);
-  setWorld(H, qF); // tangan lurus alami menyambung lengan bawah
+  setArmDirs(side, uDir, fDir, 0);
+  bendWrist(side, wristFlex, wristRad, 0);
+  setHandBlend(side, handA, handB, handAlpha);
 }
 
 function setUpper(t, hipY, hipZ) {
@@ -204,8 +191,67 @@ function setUpper(t, hipY, hipZ) {
     [T, 9],
   ]);
 
-  setArm('left', 1, armSwing, elbowFlex, armOut);
-  setArm('right', -1, armSwing, elbowFlex, armOut);
+  // Gerak clavicle bahu: tertarik ke belakang saat ancang-ancang, lalu terangkat penuh (+16°) saat lengan melecut ke atas!
+  const clavElev = evalCurve(t, [
+    [0.00, -1],
+    [T_CROUCH_START, -1],
+    [T_CROUCH_LOW, -3],
+    [T_TAKEOFF, 14],
+    [0.80, 16],
+    [0.98, 5],
+    [T_LAND, 1],
+    [T_RECOVER_LOW, -2],
+    [T, -1],
+  ]);
+  const clavProtract = evalCurve(t, [
+    [0.00, 0],
+    [T_CROUCH_LOW, -8],
+    [T_TAKEOFF, 7],
+    [0.85, 5],
+    [T_RECOVER_LOW, -5],
+    [T, 0],
+  ]);
+  setClavicle('left', clavElev, clavProtract);
+  setClavicle('right', clavElev, clavProtract);
+
+  // Pergelangan tangan follow-through tertinggal ~0.08 dtk dari lecutan lengan
+  const wristFlex = evalCurve(t, [
+    [0.00, 4],
+    [T_CROUCH_LOW, -10],
+    [0.58, -18],    // tertinggal ke belakang saat lengan mulai melesat naik
+    [0.74, 14],     // snap lembut mengikuti puncak ayunan atas
+    [0.96, 12],
+    [T_LAND, -8],
+    [T_RECOVER_LOW, 14],
+    [T_RECOVER_END, 5],
+    [T, 4],
+  ]);
+  const wristRad = evalCurve(t, [
+    [0.00, -6],
+    [T_CROUCH_LOW, -10],
+    [T_TAKEOFF, 6],
+    [0.85, 4],
+    [T_RECOVER_LOW, -8],
+    [T, -6],
+  ]);
+
+  // Pose jari dinamis: relaxed (berdiri) -> softFist (ancang-ancang) -> openReach (melompat di udara) -> relaxed (mendarat)
+  let handA = 'relaxed', handB = 'relaxed', handAlpha = 0;
+  if (t < T_CROUCH_LOW) {
+    handA = 'relaxed'; handB = 'softFist';
+    handAlpha = 0.78 * smooth((t - T_CROUCH_START) / (T_CROUCH_LOW - T_CROUCH_START));
+  } else if (t < 0.72) {
+    handA = 'softFist'; handB = 'openReach';
+    handAlpha = smooth((t - T_CROUCH_LOW) / (0.72 - T_CROUCH_LOW));
+  } else if (t < 1.04) {
+    handA = 'openReach'; handB = 'relaxed';
+    handAlpha = smooth((t - 0.86) / (1.04 - 0.86));
+  } else {
+    handA = 'relaxed'; handB = 'relaxed'; handAlpha = 0;
+  }
+
+  setArm('left', 1, armSwing, elbowFlex, armOut, wristFlex, wristRad, handA, handB, handAlpha);
+  setArm('right', -1, armSwing, elbowFlex, armOut, wristFlex, wristRad, handA, handB, handAlpha);
   rig.obj.updateMatrixWorld(true);
 }
 

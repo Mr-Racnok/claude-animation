@@ -2,7 +2,7 @@
 // Pakai: node sit.mjs [model.fbx]
 import { writeFileSync } from 'node:fs';
 import { THREE, V, rad, deg, clamp, lerp, smooth, qAxis, loadRig, recorder } from './rig.mjs';
-const rig = loadRig(process.argv[2]); const { B, rest, reset, setWorld, turn, aim, leg, wp, wq } = rig;
+const rig = loadRig(process.argv[2]); const { B, rest, reset, setWorld, turn, leg, setClavicle, setArmDirs, bendWrist, setHandPose, wp, wq } = rig;
 const k = rig.height / 177, FPS = 30, DUR = 8, N = DUR * FPS, Y = V(0, 1, 0);
 const fwd = a => V(Math.sin(rad(a)), 0, Math.cos(rad(a))), lft = a => V(Math.cos(rad(a)), 0, -Math.sin(rad(a)));
 const ankleY = rest.leftFoot.wp.y, TURNZ = 180 * k, SEAT = 47 * k;
@@ -62,9 +62,22 @@ function pose(i, hipY) {
   const zf = side => feet[side].pos.clone().sub(body[i]).dot(F);
   for (const [side, sx, other] of [['left', 1, 'right'], ['right', -1, 'left']]) {
     const swing = clamp((zf(other) - zf(side)) * .3 / k, -22, 22) * (1 - s);
+    // Bahu ikut lembut saat berjalan lalu turun santai saat duduk di bangku
+    setClavicle(side, lerp(-1.2, -3.0, s), swing * 0.22 + 3.5 * s);
+
     const dir = (sw, out) => L.clone().multiplyScalar(sx * Math.sin(rad(out))).addScaledVector(Y, -Math.cos(rad(sw))).addScaledVector(F, Math.sin(rad(sw)));
-    aim(side + 'UpperArm', side + 'LowerArm', dir(lerp(3 + swing, 28, s), 10));
-    aim(side + 'LowerArm', side + 'Hand', dir(lerp(20 + swing, 66, s), lerp(7, 2, s)));
+    const uDir = dir(lerp(3 + swing, 28, s), 10);
+    const fDir = dir(lerp(20 + swing, 66, s), lerp(7, 2, s));
+    // Saat duduk (s -> 1), lengan bawah terpronasi +72° agar telapak tangan menumpu lembut ke bawah di atas paha!
+    setArmDirs(side, uDir, fDir, 72 * s);
+
+    // Pergelangan tangan follow-through saat berjalan, lalu melengkung lembut menumpu kontur paha saat duduk
+    const walkVel = i > 0 ? clamp(((body[i].z - body[i - 1].z) * FPS / (100 * k)), 0, 1.5) : 0;
+    const wristFlex = lerp(3 - 6 * Math.sin(rad(swing * 2.5)) * walkVel, 14, s);
+    const wristRad = lerp(-7, -3, s);
+    bendWrist(side, wristFlex, wristRad, 0);
+    // Jari rileks saat berjalan & melengkung lembut di atas paha saat duduk
+    setHandPose(side, 'relaxed', { curlScale: lerp(1.0, 0.86, s) });
   }
   let miss = 0;
   for (const side of ['left', 'right']) {

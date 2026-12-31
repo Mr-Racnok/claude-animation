@@ -10,7 +10,7 @@ import { writeFileSync, readFileSync } from 'node:fs';
 import { THREE, V, rad, deg, clamp, lerp, smooth, qAxis, loadRig, recorder } from './rig.mjs';
 
 const rig = loadRig(process.argv[2] || 'model.fbx');
-const { B, rest, reset, setWorld, turn, wp, wq } = rig;
+const { B, rest, reset, setWorld, turn, setClavicle, bendWrist, setHandBlend, wp, wq } = rig;
 const k = rig.height / 177;
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 const mod = x => ((x % 1) + 1) % 1;
@@ -117,9 +117,9 @@ function solveArmIK(side, sx, wristWorld, poleDir, wristFlexDeg) {
   const qF = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(fX, fDir, fZ));
   setWorld(E, qF);
 
-  // Tangan sejajar lengan bawah + sedikit tekukan pergelangan (cupping saat pull, rileks saat recovery)
-  const qHand = qAxis(fX, sx * wristFlexDeg).multiply(qF);
-  setWorld(H, qHand);
+  // Tangan sejajar lengan bawah + fleksi pergelangan alami (cupping saat tarikan bawah air, rileks saat recovery di udara)
+  setWorld(H, qF);
+  bendWrist(side, wristFlexDeg, 0, 0);
 
   return { miss: wp(H).distanceTo(wristWorld), elbowPos, wristPos: wp(H), elbowDeg: deg(uDir.angleTo(fDir)) };
 }
@@ -191,15 +191,29 @@ function pose(p) {
     footYs.push(ft.y);
   }
 
-  // ---------- Lengan gaya bebas (IK 2-tulang kiri & kanan selisih 0.5 siklus) ----------
+  // ---------- Lengan gaya bebas (clavicle reach + IK 2-tulang + jari paddleCup bawah air <-> relaxed atas air) ----------
   const shoulderMidZ = (wp('leftUpperArm').z + wp('rightUpperArm').z) * 0.5;
   const armResults = {};
   for (const [side, sx, aOff] of [['left', 1, 0], ['right', -1, 0.5]]) {
     const q = mod(p + aOff);
+    // Gerak clavicle bahu: memanjang ke arah kepala (+elev) saat entry/glide (q≈0), mundur saat push (q≈0.5), terangkat saat recovery (q≈0.75)
+    const clavElev = 5 + 8 * Math.cos(2 * Math.PI * q) + 3 * Math.sin(2 * Math.PI * (q - 0.5));
+    const clavProtract = 4 + 6 * Math.cos(2 * Math.PI * (q - 0.08));
+    setClavicle(side, clavElev, clavProtract);
+
     const sp = samplePeriodic(STROKE_PTS, q);
     const wristTarget = V(sx * sp.x, WATER_Y + sp.y, shoulderMidZ + sp.z);
     const poleDir = V(sx * sp.px, sp.py, sp.pz).normalize();
     armResults[side] = solveArmIK(side, sx, wristTarget, poleDir, sp.wFlex);
+
+    // Blending jari dinamis: paddleCup rapat di bawah air (q ∈ [0, 0.54]) <-> relaxed di atas air (q ∈ [0.58, 0.92])
+    let recovAlpha = 0;
+    if (q > 0.52 && q < 0.95) {
+      const inEdge = smooth((q - 0.52) / 0.10);
+      const outEdge = smooth((0.95 - q) / 0.10);
+      recovAlpha = Math.min(inEdge, outEdge);
+    }
+    setHandBlend(side, 'paddleCup', 'relaxed', recovAlpha);
   }
   rig.obj.updateMatrixWorld(true);
 

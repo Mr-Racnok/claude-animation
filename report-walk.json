@@ -1,0 +1,15 @@
+{
+  "stepCm": 70.6,
+  "speedMps": 1.34,
+  "maxSlipCmPerFrame": 0,
+  "maxContactHeightErrorCm": 0.01,
+  "maxIkMissCm": 0.03,
+  "lowestMeshCm": -0.2,
+  "kneeDeg": [
+    5,
+    63
+  ],
+  "hipBobCm": 3.9,
+  "loopClosed": true,
+  "pass": true
+}

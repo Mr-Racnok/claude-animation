@@ -230,11 +230,16 @@ for (const { fr, view, row, col, isFirstView } of renderList) {
   drawLine(cx0, cy0, cx1, cy0, 212, 218, 225, 1);
   drawLine(cx0, cy0, cx0, cy1, 212, 218, 225, 1);
 
-  // Bangku opsional (kompatibel dengan sit.mjs)
+  // Bangku opsional (kompatibel dengan sit.mjs — dudukan + dua kaki bangku)
   if (bench && fr.t >= 2.4 && view === 'side') {
     const pA = projectPoint([0, bench.top, bench.z0], fr.cz, view, ox, oy);
     const pB = projectPoint([0, bench.top - 6, bench.z1], fr.cz, view, ox, oy);
     drawRect(pA.sx, pA.sy, pB.sx, pB.sy, 150, 100, 60);
+    for (const lz of [bench.z0 + 3, bench.z1 - 7]) {
+      const lA = projectPoint([0, bench.top - 6, lz], fr.cz, view, ox, oy);
+      const lB = projectPoint([0, 0, lz + 4], fr.cz, view, ox, oy);
+      drawRect(lA.sx, lA.sy, lB.sx, lB.sy, 150, 100, 60);
+    }
   }
 
   // Tangga vertikal opsional (kompatibel dengan climb.mjs) — digambar di belakang/samping sesuai z

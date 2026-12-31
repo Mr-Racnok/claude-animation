@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { THREE, V, rad, deg, clamp, lerp, smooth, qAxis, loadRig, recorder } from './rig.mjs';
 
 const rig = loadRig(process.argv[2] || 'model.fbx');
-const { B, rest, reset, setWorld, turn, aim, leg, wp, wq } = rig;
+const { B, rest, reset, setWorld, turn, leg, setClavicle, setArmDirs, bendWrist, setHandPose, wp, wq } = rig;
 const k = rig.height / 177;
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 const mod = x => ((x % 1) + 1) % 1;
@@ -109,9 +109,12 @@ function upper(p, hipY) {
   turn('neck', X, -5.0);   turn('neck', Y, -3.5 * c);
   turn('head', X, -6.0);   turn('head', Y, -3.5 * c);
 
-  // Ayunan lengan atletis (siku ~90°: tangan depan setinggi dada, siku belakang terdorong ke belakang)
+  // Ayunan lengan atletis (clavicle aktif + siku ~90° + wrist follow-through + kepalan longgar softFist)
   for (const [side, sx, off] of SIDES) {
     const q = 2 * Math.PI * (p + off);
+    // Bahu mendorong maju saat lengan mengayun ke depan & menarik ke belakang saat backswing
+    setClavicle(side, 2.0 - 2.5 * Math.cos(q - 0.12), -6.5 * Math.cos(q - 0.12));
+
     const swing = rad(-12 - 36 * Math.cos(q - 0.12));       // -48° (siku dorong belakang) s/d +24° (lengan atas maju)
     const elbow = rad(92 - 8 * Math.cos(q - 0.18));         // 84° (belakang) s/d 100° (ayun depan, tangan setinggi dada)
     const outArm = rad(12);                                 // jaga siku bebas dari rusuk
@@ -119,8 +122,12 @@ function upper(p, hipY) {
     const outFore = rad(lerp(9, -4, fwdFactor));            // tangan sedikit mengarah ke dada tanpa menutupi wajah
     const uDir = V(sx * Math.sin(outArm), -Math.cos(swing), Math.sin(swing)).normalize();
     const fDir = V(sx * Math.sin(outFore), -Math.cos(swing + elbow), Math.sin(swing + elbow)).normalize();
-    aim(side + 'UpperArm', side + 'LowerArm', uDir);
-    aim(side + 'LowerArm', side + 'Hand', fDir);
+    setArmDirs(side, uDir, fDir, 0);
+
+    // Pergelangan tangan kokoh namun bernapas (sedikit follow-through tertinggal dari pompa lengan)
+    bendWrist(side, 3 - 6 * Math.sin(q - 0.45), 2 + 4 * Math.cos(q - 0.35), 0);
+    // Kepalan longgar (softFist) atletis — sedikit lebih rapat saat dorongan maju, sedikit lebih rileks saat belakang
+    setHandPose(side, 'softFist', { curlScale: 0.94 + 0.08 * (-Math.cos(q - 0.15)) });
   }
 }
 

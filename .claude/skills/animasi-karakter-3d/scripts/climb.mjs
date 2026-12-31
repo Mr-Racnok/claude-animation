@@ -9,7 +9,7 @@ import { writeFileSync, readFileSync } from 'node:fs';
 import { THREE, V, rad, deg, clamp, lerp, smooth, qAxis, loadRig, recorder } from './rig.mjs';
 
 const rig = loadRig(process.argv[2] || 'model.fbx');
-const { B, rest, reset, setWorld, turn, leg, wp, wq } = rig;
+const { B, rest, reset, setWorld, turn, leg, setClavicle, bendWrist, setHandBlend, wp, wq } = rig;
 const k = rig.height / 177;
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 const mod = x => ((x % 1) + 1) % 1;
@@ -134,9 +134,14 @@ function solveClimbArm(side, sx, wristWorld, tr) {
   const fZ = fX.clone().cross(fDir).normalize();
   setWorld(E, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(fX, fDir, fZ)));
 
-  // Pergelangan tangan sedikit rileks saat mengayun menuju palang baru
-  const relax = tr.stance ? 0 : Math.sin(Math.PI * tr.u);
-  setWorld(H, qAxis(X, -15 * relax).multiply(Q_GRIP_HAND));
+  // Pergelangan tangan & 30 tulang jari dinamis: menggenggam erat palang (barGrip) saat menempel,
+  // lalu membuka alami (openReach) + pergelangan rileks saat melepas & meraih palang di atas!
+  const swingAlpha = tr.stance ? 0 : Math.sin(Math.PI * tr.u);
+  setWorld(H, Q_GRIP_HAND);
+  if (swingAlpha > 1e-4) {
+    bendWrist(side, -16 * swingAlpha, -5 * swingAlpha, 0);
+  }
+  setHandBlend(side, 'barGrip', 'openReach', smooth(swingAlpha));
 
   return { miss: wp(H).distanceTo(wristWorld), elbowDeg: deg(uDir.angleTo(fDir)) };
 }
@@ -171,6 +176,15 @@ function setTorso(p, hipY) {
   const headYaw = -(hipYaw + shoulderCounterYaw) * 0.45 - 6.0 * c;
   turn('neck', X, -16); turn('neck', Y, headYaw * 0.45);
   turn('head', X, -18); turn('head', Y, headYaw * 0.55);
+
+  // Clavicle bahu terangkat & maju saat tangan meraih anak tangga atas, lalu menarik turun saat mengangkat tubuh!
+  for (const [side, key] of [['left', 'leftHand'], ['right', 'rightHand']]) {
+    const q = mod(p + LIMB_OFF[key]);
+    const tr = handTraj(q);
+    // Normalisasi tinggi tangan (-1 di bawah dada, +1 di jangkauan atas)
+    const hNorm = clamp((tr.y - (HAND_TOP_Y - 22 * k)) / (22 * k), -1, 1);
+    setClavicle(side, 4.0 + 10.0 * hNorm, 2.5 + 5.5 * hNorm);
+  }
   rig.obj.updateMatrixWorld(true);
 }
 

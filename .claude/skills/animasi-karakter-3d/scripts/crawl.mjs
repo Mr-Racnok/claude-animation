@@ -10,7 +10,7 @@ import { writeFileSync, readFileSync } from 'node:fs';
 import { THREE, V, rad, deg, clamp, lerp, smooth, qAxis, loadRig, recorder } from './rig.mjs';
 
 const rig = loadRig(process.argv[2] || 'model.fbx');
-const { B, rest, reset, setWorld, turn, wp } = rig;
+const { B, rest, reset, setWorld, turn, setClavicle, bendWrist, setHandBlend, wp } = rig;
 const k = rig.height / 177;
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 const mod = x => ((x % 1) + 1) % 1;
@@ -106,10 +106,14 @@ function solveCrawlArm(side, sx, wristWorld, tr) {
   const qF = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(fX, fDir, fZ));
   setWorld(E, qF);
 
-  // Telapak tangan rata sempurna saat menapak, sedikit rileks melengkung ke bawah saat melangkah di udara
-  const swingRelax = tr.stance ? 0 : Math.sin(Math.PI * tr.u);
-  const qHand = qAxis(X, 28 * swingRelax).multiply(Q_FLAT_HAND);
-  setWorld(H, qHand);
+  // Telapak tangan rata sempurna saat menapak, lalu melengkung rileks + wrist follow-through saat terangkat melangkah
+  const swingAlpha = tr.stance ? 0 : Math.sin(Math.PI * tr.u);
+  setWorld(H, Q_FLAT_HAND);
+  if (swingAlpha > 1e-4) {
+    bendWrist(side, 26 * swingAlpha, -5 * swingAlpha, 0);
+  }
+  // Jari rata & renggang (flatSpread) saat menopang di lantai <-> melengkung rileks (relaxed) saat di udara!
+  setHandBlend(side, 'flatSpread', 'relaxed', smooth(swingAlpha));
 
   return { miss: wp(H).distanceTo(wristWorld), elbowDeg: deg(uDir.angleTo(fDir)) };
 }
@@ -187,6 +191,15 @@ function setTorso(p, hipY, hipRollExtra = 0) {
   const netTorsoRoll = hipRoll + chestRoll;
   turn('neck', X, -29); turn('neck', Y, headCounterYaw * 0.45); turn('neck', Z, -netTorsoRoll * 0.45);
   turn('head', X, -33); turn('head', Y, headCounterYaw * 0.55); turn('head', Z, -netTorsoRoll * 0.55);
+
+  // Clavicle bahu ikut menjangkau maju saat tangan meraih depan & terangkat ringan saat tangan mengayun
+  for (const [side, key] of [['left', 'leftHand'], ['right', 'rightHand']]) {
+    const q = mod(p + LIMB_OFF[key]);
+    const tr = limbTraj(q, HAND_STANCE, HAND_FRONT, WRIST_GROUND_Y, 10.0 * k);
+    const reachNorm = clamp(tr.z / HAND_FRONT, -1, 1);
+    const liftBoost = tr.stance ? 0 : 4.5 * Math.sin(Math.PI * tr.u);
+    setClavicle(side, 2.0 + 4.0 * reachNorm + liftBoost, 6.0 * reachNorm);
+  }
   rig.obj.updateMatrixWorld(true);
 }
 

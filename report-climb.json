@@ -1,17 +1,17 @@
 {
   "climbSpeedMps": 0.46,
   "rungSpacingCm": 31.9,
-  "maxHandSlipCmPerFrame": 0.186,
+  "maxHandSlipCmPerFrame": 0,
   "maxFootSlipCmPerFrame": 0,
-  "maxArmIkMissCm": 0.29,
+  "maxArmIkMissCm": 0.01,
   "maxLegIkMissCm": 0.01,
   "kneeClearanceFromLadderCm": 0.6,
   "kneeDeg": [
     46,
-    123
+    124
   ],
   "elbowDeg": [
-    13,
+    34,
     117
   ],
   "loopClosed": true,
