@@ -216,3 +216,36 @@ Cara mengolah:
 - **Ekspresi**: baca daftar morph target. Kalau kosong, beri tahu user dan jangan mengarang nama.
 - **Tekstur**: material FBX kadang tampil salah. Periksa di render pertama.
 - **Konversi**: kalau FBX bermasalah, ubah ke GLB lewat Blender dan simpan file aslinya.
+
+## 16. Script siap pakai (WAJIB dipakai, jangan tulis generator dari nol)
+
+Ada di folder `scripts/` skill ini. Jalankan dari folder proyek (tempat file karakter).
+Butuh `npm install three` dan `pip install pillow`.
+
+| Perintah | Hasil |
+| --- | --- |
+| `node .claude/skills/animasi-karakter-3d/scripts/walk.mjs model.fbx` | clips/walk.json, report-walk.json |
+| `node .claude/skills/animasi-karakter-3d/scripts/sit.mjs model.fbx` | clips/sit.json (jalan, putar, duduk), report-sit.json |
+| `python .claude/skills/animasi-karakter-3d/scripts/render.py` | preview.png dari render terakhir |
+
+Untuk melihat gerakan: salin `scripts/viewer.html` ke folder proyek, jalankan `npx serve`, buka `/viewer.html?clip=walk` atau `?clip=sit`.
+
+Sudah diuji hanya pada satu rig Mixamo berformat FBX. GLB belum didukung script. walk.mjs masih mengandalkan nama Mixamo. rig-limits.json belum dipakai script.
+
+## 17. Aturan dari kegagalan nyata
+
+- Model T-pose: lengan harus diturunkan dulu.
+- IK tidak sampai: turunkan pinggul, jangan memperpendek langkah.
+- Kaki berguling dari tumit ke ujung jari, titik tumpunya diam.
+- Hitung arah di ruang dunia, jangan menebak sumbu lokal tulang.
+- Saat berjalan, pinggul maju dengan kecepatan stabil.
+- Angka lolos belum berarti benar. Selalu lihat preview.png.
+
+## 18. Kriteria lulus dan batas biaya
+
+- Titik tumpu bergeser kurang dari 1 cm per frame.
+- Target IK meleset kurang dari 1 cm.
+- Mesh tidak menembus lantai lebih dari 0,5 cm.
+- Lutut saat berdiri diam di bawah 25 derajat.
+- Klip looping: frame awal sama dengan frame akhir.
+- Maksimal 3 putaran perbaikan. Kalau masih gagal, berhenti dan laporkan ke user.

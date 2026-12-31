@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Walk viewer</title>
+<style>body{margin:0;overflow:hidden;background:#1b1d22}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+const r = new THREE.WebGLRenderer({ antialias: true }); document.body.append(r.domElement);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 1, 1, 5000);
+cam.position.set(380, 140, 160);
+const ctl = new OrbitControls(cam, r.domElement); ctl.target.set(0, 90, 0); ctl.update();
+scene.add(new THREE.HemisphereLight(0xffffff, 0x333344, 2.5));
+const grid = new THREE.GridHelper(1000, 20, 0x888888, 0x444444); scene.add(grid);
+const resize = () => { r.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
+addEventListener('resize', resize); resize();
+const name = new URLSearchParams(location.search).get('clip') || 'walk';
+const [obj, clip] = await Promise.all([new FBXLoader().loadAsync('model.fbx'), fetch(`clips/${name}.json`).then(x => x.json())]);
+scene.add(obj);
+const q = new THREE.Quaternion(), e = new THREE.Euler(), rad = THREE.MathUtils.degToRad;
+const tracks = clip.tracks.map(tr => {
+  let bone; obj.traverse(o => { if (!bone && o.isBone && o.name === tr.bone) bone = o; });
+  const times = tr.keys.map(k => k.t);
+  if (tr.property === 'position') return new THREE.VectorKeyframeTrack(bone.uuid + '.position', times,
+    tr.keys.flatMap(k => k.v.map((v, i) => bone.position.getComponent(i) + v)));
+  return new THREE.QuaternionKeyframeTrack(bone.uuid + '.quaternion', times, tr.keys.flatMap(k =>
+    bone.quaternion.clone().multiply(q.setFromEuler(e.set(...k.v.map(rad)))).toArray()));
+});
+const mixer = new THREE.AnimationMixer(obj);
+const action = mixer.clipAction(new THREE.AnimationClip(name, clip.duration, tracks));
+if (clip.loop === false) { action.setLoop(THREE.LoopOnce); action.clampWhenFinished = true; addEventListener('dblclick', () => action.reset().play()); }
+action.play();
+const b = clip.props?.bench;
+if (b) { const m = new THREE.Mesh(new THREE.BoxGeometry(b.half * 2, 6, b.z1 - b.z0), new THREE.MeshStandardMaterial({ color: 0x96643c }));
+  m.position.set(0, b.top - 3, (b.z0 + b.z1) / 2); scene.add(m); }
+const timer = new THREE.Clock(); let z = 0;
+r.setAnimationLoop(() => {
+  const dt = timer.getDelta(); mixer.update(dt);
+  z = (z + (clip.params?.speedCmPerS || 0) * dt) % 50; grid.position.z = -z; // lantai bergerak secepat langkah
+  r.render(scene, cam);
+});
+</script>

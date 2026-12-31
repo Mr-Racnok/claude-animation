@@ -13,7 +13,8 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x333344, 2.5));
 const grid = new THREE.GridHelper(1000, 20, 0x888888, 0x444444); scene.add(grid);
 const resize = () => { r.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
-const [obj, clip] = await Promise.all([new FBXLoader().loadAsync('model.fbx'), fetch('clips/walk.json').then(x => x.json())]);
+const name = new URLSearchParams(location.search).get('clip') || 'walk';
+const [obj, clip] = await Promise.all([new FBXLoader().loadAsync('model.fbx'), fetch(`clips/${name}.json`).then(x => x.json())]);
 scene.add(obj);
 const q = new THREE.Quaternion(), e = new THREE.Euler(), rad = THREE.MathUtils.degToRad;
 const tracks = clip.tracks.map(tr => {
@@ -25,11 +26,16 @@ const tracks = clip.tracks.map(tr => {
     bone.quaternion.clone().multiply(q.setFromEuler(e.set(...k.v.map(rad)))).toArray()));
 });
 const mixer = new THREE.AnimationMixer(obj);
-mixer.clipAction(new THREE.AnimationClip('walk', clip.duration, tracks)).play();
+const action = mixer.clipAction(new THREE.AnimationClip(name, clip.duration, tracks));
+if (clip.loop === false) { action.setLoop(THREE.LoopOnce); action.clampWhenFinished = true; addEventListener('dblclick', () => action.reset().play()); }
+action.play();
+const b = clip.props?.bench;
+if (b) { const m = new THREE.Mesh(new THREE.BoxGeometry(b.half * 2, 6, b.z1 - b.z0), new THREE.MeshStandardMaterial({ color: 0x96643c }));
+  m.position.set(0, b.top - 3, (b.z0 + b.z1) / 2); scene.add(m); }
 const timer = new THREE.Clock(); let z = 0;
 r.setAnimationLoop(() => {
   const dt = timer.getDelta(); mixer.update(dt);
-  z = (z + clip.params.speedCmPerS * dt) % 50; grid.position.z = -z; // lantai bergerak secepat langkah
+  z = (z + (clip.params?.speedCmPerS || 0) * dt) % 50; grid.position.z = -z; // lantai bergerak secepat langkah
   r.render(scene, cam);
 });
 </script>
