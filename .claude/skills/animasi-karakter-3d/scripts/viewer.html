@@ -1,20 +1,27 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Animation viewer</title>
 <style>
   body{margin:0;overflow:hidden;background:#1b1d22;font-family:system-ui,sans-serif}
-  #hud{position:fixed;top:14px;left:14px;display:flex;flex-wrap:wrap;gap:6px;z-index:10}
+  #hud{position:fixed;top:14px;left:14px;display:flex;flex-wrap:wrap;gap:6px;z-index:10;max-width:calc(100vw - 28px)}
   #hud a{padding:6px 12px;border-radius:8px;background:rgba(255,255,255,.1);color:#d7dce6;text-decoration:none;font-size:13px;font-weight:600;backdrop-filter:blur(6px)}
   #hud a:hover{background:rgba(255,255,255,.2)}
   #hud a.active{background:#4f8cff;color:#fff}
+  #hint{position:fixed;bottom:14px;left:14px;color:rgba(215,220,230,.65);font-size:12px;z-index:10}
 </style>
 <nav id="hud">
+  <a href="?clip=idle" data-clip="idle">Idle</a>
   <a href="?clip=walk" data-clip="walk">Walk</a>
   <a href="?clip=run" data-clip="run">Run</a>
+  <a href="?clip=jump" data-clip="jump">Jump</a>
   <a href="?clip=sit" data-clip="sit">Sit</a>
+  <a href="?clip=stairs" data-clip="stairs">Stairs</a>
+  <a href="?clip=grab" data-clip="grab">Grab</a>
   <a href="?clip=swim" data-clip="swim">Swim</a>
   <a href="?clip=crawl" data-clip="crawl">Crawl</a>
-  <a href="?clip=jump" data-clip="jump">Jump</a>
   <a href="?clip=climb" data-clip="climb">Climb</a>
+  <a href="?clip=mocap" data-clip="mocap">Mocap</a>
+  <a href="character-sheet.html" style="background:rgba(79,140,255,.22)">Character Sheet ↗</a>
 </nav>
+<div id="hint"></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -45,11 +52,69 @@ const tracks = clip.tracks.map(tr => {
 });
 const mixer = new THREE.AnimationMixer(obj);
 const action = mixer.clipAction(new THREE.AnimationClip(name, clip.duration, tracks));
-if (clip.loop === false) { action.setLoop(THREE.LoopOnce); action.clampWhenFinished = true; addEventListener('dblclick', () => action.reset().play()); }
+if (clip.loop === false) {
+  action.setLoop(THREE.LoopOnce); action.clampWhenFinished = true;
+  document.getElementById('hint').textContent = 'Double-click untuk memutar ulang animasi';
+  addEventListener('dblclick', () => action.reset().play());
+}
 action.play();
+
+// Prop 1: Bangku duduk (sit)
 const b = clip.props?.bench;
-if (b) { const m = new THREE.Mesh(new THREE.BoxGeometry(b.half * 2, 6, b.z1 - b.z0), new THREE.MeshStandardMaterial({ color: 0x96643c }));
-  m.position.set(0, b.top - 3, (b.z0 + b.z1) / 2); scene.add(m); }
+if (b) {
+  const mat = new THREE.MeshStandardMaterial({ color: 0x96643c, roughness: 0.7 });
+  const top = new THREE.Mesh(new THREE.BoxGeometry(b.half * 2, 6, b.z1 - b.z0), mat);
+  top.position.set(0, b.top - 3, (b.z0 + b.z1) / 2); scene.add(top);
+  for (const lx of [-b.half + 5, b.half - 5]) for (const lz of [b.z0 + 5, b.z1 - 5]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(4, b.top - 6, 4), mat);
+    leg.position.set(lx, (b.top - 6) / 2, lz); scene.add(leg);
+  }
+}
+
+// Prop 2: Tangga undak (stairs)
+const st = clip.props?.stairs;
+if (st) {
+  const stepMat = new THREE.MeshStandardMaterial({ color: 0x9b958a, roughness: 0.78 });
+  const edgeMat = new THREE.MeshStandardMaterial({ color: 0x706b62, roughness: 0.65 });
+  for (let s = 0; s < st.count; s++) {
+    const depth = s < st.count - 1 ? st.tread : st.landingDepth;
+    const h = (s + 1) * st.rise;
+    const zCenter = st.z0 + s * st.tread + depth / 2;
+    const block = new THREE.Mesh(new THREE.BoxGeometry(st.width, h, depth), stepMat);
+    block.position.set(0, h / 2, zCenter); scene.add(block);
+    const treadLip = new THREE.Mesh(new THREE.BoxGeometry(st.width + 1, 2, depth + 0.5), edgeMat);
+    treadLip.position.set(0, h - 0.8, zCenter); scene.add(treadLip);
+  }
+  cam.position.set(345, 185, 195); ctl.target.set(-15, 100, 50); ctl.update();
+}
+
+// Prop 3: Meja & benda silinder yang dipegang (grab)
+let carriedMesh = null;
+const tbl = clip.props?.table;
+const propObj = clip.props?.object;
+if (tbl) {
+  const wood = new THREE.MeshStandardMaterial({ color: 0x9a6d43, roughness: 0.65 });
+  const top = new THREE.Mesh(new THREE.BoxGeometry(tbl.half * 2, 5, tbl.z1 - tbl.z0), wood);
+  top.position.set(0, tbl.top - 2.5, (tbl.z0 + tbl.z1) / 2); scene.add(top);
+  for (const lx of [-tbl.half + 5, tbl.half - 5]) for (const lz of [tbl.z0 + 5, tbl.z1 - 5]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(4.5, tbl.top - 5, 4.5), wood);
+    leg.position.set(lx, (tbl.top - 5) / 2, lz); scene.add(leg);
+  }
+}
+if (propObj) {
+  const grp = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(propObj.radius, propObj.radius, propObj.height, 24),
+    new THREE.MeshStandardMaterial({ color: 0x2b8ec9, roughness: 0.25, metalness: 0.15 }));
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(propObj.radius * 0.72, propObj.radius * 0.72, 2.5, 20),
+    new THREE.MeshStandardMaterial({ color: 0x1d2633, roughness: 0.4 }));
+  cap.position.y = propObj.height / 2 + 1.25;
+  grp.add(body, cap);
+  scene.add(grp);
+  carriedMesh = grp;
+  cam.position.set(-235, 150, 215); ctl.target.set(-8, 108, 22); ctl.update();
+}
+
+// Prop 4 & 5: Permukaan air (swim) & tangga vertikal (climb)
 let waterGrid = null, ladderRungs = null;
 const w = clip.props?.water;
 const lad = clip.props?.ladder;
@@ -84,7 +149,11 @@ if (w) {
   cam.position.set(270, 95, 130); ctl.target.set(0, 35, 10); ctl.update();
 } else if (name === 'jump') {
   cam.position.set(420, 155, 190); ctl.target.set(0, 115, 0); ctl.update();
+} else if (name === 'idle') {
+  cam.position.set(160, 135, 290); ctl.target.set(0, 95, 0); ctl.update();
 }
+
+const pA = new THREE.Vector3(), pB = new THREE.Vector3(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion();
 const timer = new THREE.Clock(); let z = 0;
 r.setAnimationLoop(() => {
   const dt = timer.getDelta(); mixer.update(dt);
@@ -92,8 +161,16 @@ r.setAnimationLoop(() => {
   grid.position.z = -z;
   if (waterGrid) waterGrid.position.z = -z;
   if (ladderRungs && lad) {
-    // Sinkron langsung dengan action.time agar pegangan tangan & pijakan kaki 100% terkunci tanpa drift
     ladderRungs.position.y = -((action.time * (clip.params?.climbSpeedCmPerS || 0)) % lad.rungSpacing);
+  }
+  if (carriedMesh && propObj?.keys?.length) {
+    const ks = propObj.keys, tNow = action.time;
+    let idx = 0;
+    while (idx < ks.length - 2 && ks[idx + 1].t < tNow) idx++;
+    const k0 = ks[idx], k1 = ks[idx + 1];
+    const u = k1.t > k0.t ? THREE.MathUtils.clamp((tNow - k0.t) / (k1.t - k0.t), 0, 1) : 0;
+    pA.set(...k0.p); pB.set(...k1.p); carriedMesh.position.lerpVectors(pA, pB, u);
+    qA.set(...k0.q); qB.set(...k1.q); carriedMesh.quaternion.slerpQuaternions(qA, qB, u);
   }
   r.render(scene, cam);
 });

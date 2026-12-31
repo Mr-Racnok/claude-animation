@@ -1,0 +1,14 @@
+{
+  "durationS": 8,
+  "breathsPerMin": 15,
+  "weightShiftLateralCm": 5.4,
+  "maxSlipCmPerFrame": 0,
+  "maxIkMissCm": 0.007,
+  "lowestMeshCm": 0.4,
+  "kneeDeg": [
+    17,
+    24
+  ],
+  "loopClosed": true,
+  "pass": true
+}

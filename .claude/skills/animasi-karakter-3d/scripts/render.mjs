@@ -10,8 +10,10 @@ const F = D.frames;
 const bench = D.bench || null;
 const waterY = D.waterY ?? null;
 const ladder = D.ladder || null;
+const stairs = D.stairs || null;
+const table = D.table || null;
 const climbSpeed = D.climbSpeed || 0;
-const layout = D.layout || null; // 'low' merangkak, 'tall' lompat/memanjat (agar jangkauan atas muat penuh)
+const layout = D.layout || null; // 'low' merangkak, 'tall' lompat/memanjat/tangga (agar ruang vertikal luas)
 const views = D.views || ['side']; // ['side', 'front34'] walk/run/jump, ['side', 'swim34'] swim, ['side', 'low34'] crawl, ['side', 'back34'] climb
 
 const S = 2; // 2x supersampling untuk tepi tajam
@@ -135,7 +137,8 @@ function projectPoint(p, cz, view, ox, oy) {
       return { sx: (ox + CW / 2 + z * 1.25) * S, sy: (oy - y * 1.45) * S, depth: x };
     }
     if (isTall) {
-      return { sx: (ox + CW / 2 + z * 0.96) * S, sy: (oy - y * 0.96) * S, depth: x };
+      const sc = stairs ? 0.80 : 0.96;
+      return { sx: (ox + CW / 2 + z * sc) * S, sy: (oy - y * sc) * S, depth: x };
     }
     return { sx: (ox + CW / 2 + z * 1.12) * S, sy: (oy - y * 1.12) * S, depth: x };
   }
@@ -230,6 +233,35 @@ for (const { fr, view, row, col, isFirstView } of renderList) {
   drawLine(cx0, cy0, cx1, cy0, 212, 218, 225, 1);
   drawLine(cx0, cy0, cx0, cy1, 212, 218, 225, 1);
 
+  // Tangga undak (stairs) opsional (kompatibel dengan stairs.mjs)
+  if (stairs && view === 'side') {
+    for (let s = 0; s < stairs.count; s++) {
+      const zA = stairs.z0 + s * stairs.tread;
+      const zB = s < stairs.count - 1 ? zA + stairs.tread : zA + stairs.landingDepth;
+      const yTop = (s + 1) * stairs.rise;
+      const pA = projectPoint([0, yTop, zA], fr.cz, view, ox, oy);
+      const pB = projectPoint([0, 0, zB], fr.cz, view, ox, oy);
+      const xa = Math.max(cx0, Math.min(pA.sx, pB.sx)), xb = Math.min(cx1, Math.max(pA.sx, pB.sx));
+      const ya = Math.max(cy0, Math.min(pA.sy, pB.sy)), yb = Math.min(cy1, Math.max(pA.sy, pB.sy));
+      if (xb > xa && yb > ya) {
+        drawRect(xa, ya, xb, yb, 178, 172, 162);
+        drawLine(xa, ya, xb, ya, 115, 110, 102, 2);
+        drawLine(xa, ya, xa, yb, 115, 110, 102, 2);
+      }
+    }
+  }
+
+  // Meja opsional (kompatibel dengan grab.mjs)
+  if (table && view === 'side') {
+    const pA = projectPoint([0, table.top, table.z0], fr.cz, view, ox, oy);
+    const pB = projectPoint([0, table.top - 5, table.z1], fr.cz, view, ox, oy);
+    drawRect(Math.max(cx0, pA.sx), pA.sy, Math.min(cx1, pB.sx), pB.sy, 150, 106, 68);
+    for (const lz of [table.z0 + 4, table.z1 - 8]) {
+      const lA = projectPoint([0, table.top - 5, lz], fr.cz, view, ox, oy);
+      const lB = projectPoint([0, 0, lz + 4], fr.cz, view, ox, oy);
+      drawRect(lA.sx, lA.sy, lB.sx, lB.sy, 130, 88, 52);
+    }
+  }
   // Bangku opsional (kompatibel dengan sit.mjs — dudukan + dua kaki bangku)
   if (bench && fr.t >= 2.4 && view === 'side') {
     const pA = projectPoint([0, bench.top, bench.z0], fr.cz, view, ox, oy);
@@ -288,6 +320,12 @@ for (const { fr, view, row, col, isFirstView } of renderList) {
   }
 
   // Garis acuan: permukaan air biru (renang) atau garis lantai merah (darat, kecuali tangga vertikal)
+  if (fr.propCyl) {
+    const pc = fr.propCyl;
+    const p0 = projectPoint(pc.a, fr.cz, view, ox, oy);
+    const p1 = projectPoint(pc.b, fr.cz, view, ox, oy);
+    drawLine(p0.sx, p0.sy, p1.sx, p1.sy, 42, 138, 198, Math.round(pc.r * 2.0));
+  }
   if (isSwim && view === 'side') {
     const wyScreen = Math.round((oy - CH * 0.55) * S);
     drawLine(cx0, wyScreen, cx1, wyScreen, 45, 145, 215, 2);
@@ -300,7 +338,7 @@ for (const { fr, view, row, col, isFirstView } of renderList) {
     const txt = `${fr.t.toFixed(2)}S ${fr.label || ''}`.trim();
     drawText(cx0 + 10, cy0 + 10, txt, 55, 65, 80, 2);
   } else if (col === 0) {
-    const vLabel = isSwim ? '3/4 TOP-FRONT' : (view === 'back34' ? '3/4 BACK' : '3/4 FRONT');
+    const vLabel = view === 'swim34' ? '3/4 TOP-FRONT' : (view === 'back34' ? '3/4 BACK' : (view === 'side' ? 'SIDE' : '3/4 FRONT'));
     drawText(cx0 + 10, cy0 + 10, vLabel, 55, 65, 80, 2);
   }
 }

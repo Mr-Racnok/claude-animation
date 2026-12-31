@@ -1,0 +1,11 @@
+{
+  "durationS": 8,
+  "stairSteps": 4,
+  "totalClimbCm": 69.8,
+  "maxSlipCmPerFrame": 0.001,
+  "maxIkMissCm": 0.01,
+  "lowestFloorMeshCm": 0.3,
+  "stopKneeDeg": 17,
+  "topLandingKneeDeg": 17,
+  "pass": true
+}

@@ -1,0 +1,14 @@
+{
+  "source": "demo-mediapipe-wave",
+  "frames": 121,
+  "durationS": 4,
+  "rawJitterCm": 2.438,
+  "filteredJitterCm": 1.179,
+  "jitterReductionPct": 51.7,
+  "maxSlipCmPerFrame": 0,
+  "maxIkMissCm": 0.01,
+  "lowestMeshCm": 0.4,
+  "rigLimitsClampedEvents": 0,
+  "loopClosed": true,
+  "pass": true
+}
