@@ -1,4 +1,4 @@
-# Format Klip JSON, Rig 50 Tulang & Penanganan FBX/GLB
+# Format Klip JSON, Rig 50 Tulang & Penanganan FBX
 
 ## 1. Format File Klip JSON (Sesuai Output `rig.mjs`)
 
@@ -15,6 +15,13 @@ Semua generator (`idle`, `walk`, `run`, `jump`, `sit`, `stairs`, `grab`, `swim`,
     "stance": 0.6
   },
   "props": {},
+  "colliders": [
+    { "id": "floor", "type": "plane", "normal": [0, 1, 0], "d": 0, "visual": false }
+  ],
+  "contacts": [
+    { "part": "leftFoot", "collider": "floor", "t0": 0, "t1": 0.63 },
+    { "part": "rightFoot", "collider": "floor", "t0": 0.525, "t1": 1.05 }
+  ],
   "fps": 60,
   "rotationFormat": "euler-deg-xyz",
   "positionUnits": "satuan model, selisih dari rest",
@@ -42,12 +49,18 @@ Semua generator (`idle`, `walk`, `run`, `jump`, `sit`, `stairs`, `grab`, `swim`,
 ### Konvensi Penerapan di Three.js (`viewer.html` & `character-sheet.html`)
 - **Posisi (`property: "position"`)**: hanya pada tulang root/hips. Nilai final = `bone.position + delta` (dalam satuan model, `cm` pada `model.fbx`).
 - **Rotasi (`property: "rotation"`)**: urutan Euler `'XYZ'` dalam **derajat**, sebagai selisih dari pose *rest*. Nilai final = `restQuat * quatFromEulerXYZ(degToRad(v))`.
-- **Properti 3D Opsional (`props`)**:
-  - `props.bench`: bangku duduk (`sit`)
-  - `props.stairs`: tangga undak 3D (`stairs`)
-  - `props.table` & `props.object`: meja + benda silinder dengan `keys: [{ t, p, q }]` (`grab`)
-  - `props.water`: ketinggian bidang air transparan (`swim`)
-  - `props.ladder`: tangga vertikal bergerak sinkron `action.time` (`climb`)
+- **Properti 3D Opsional (`props`)**: metadata ringkas untuk kamera/air (`props.water`, `props.bench`, `props.stairs`, `props.table`, `props.ladder`).
+- **Daftar Benda Padat Wajib (`colliders`) — 1 Sumber Kebenaran (`collision.mjs`, `render.mjs`, `viewer.html`, `character-sheet.html`)**:
+  - `plane`: `{ id, type: "plane", normal: [0,1,0], d: 0, visual: false }`
+  - `box` (OBB): `{ id, type: "box", center: [x,y,z], size: [w,h,d], quat?, color? }`
+  - `cylinder`: `{ id, type: "cylinder", center: [x,y,z], radius, height, axis: "x"|"y"|"z", quat?, color?, keys?, scroll? }`
+  - `capsule`: `{ id, type: "capsule", a: [x,y,z], b: [x,y,z], radius, center?, quat?, color? }`
+  - `mesh` (`three-mesh-bvh`): `{ id, type: "mesh", positions: [...], indices: [...], center?, quat?, color? }`
+  - Animasi collider: `keys: [{ t, p: [x,y,z], q: [x,y,z,w] }]` (benda digenggam/bergerak) atau `scroll: { axis: "x"|"y"|"z", speed, period }` (anak tangga bergulir).
+- **Deklarasi Kontak Sah Wajib (`contacts`)**:
+  - `{ part: "leftFoot", collider: "floor", t0: 0, t1: 1.05 }` atau `{ parts: ["torso", "leftThigh", "rightThigh"], collider: "bench_top", t0: 5.8, t1: 8.0 }`.
+  - Nama bagian tubuh valid (`boneNameToPart`): `head`, `torso`, `leftUpperArm`, `leftForearm`, `leftHand`, `rightUpperArm`, `rightForearm`, `rightHand`, `leftThigh`, `leftShin`, `leftFoot`, `rightThigh`, `rightShin`, `rightFoot`.
+  - Batas tembus keras pada kontak sah: **`<= 0,5 cm`** (`MAX_PENETRATION_CM = 0.5`). Kontak di luar deklarasi gagal jika `> 0,05 cm` atau terjadi tunneling antar-frame.
 
 ## 2. Inventaris 50 Tulang di `rig.mjs`
 
@@ -70,8 +83,8 @@ Kalau nama tulang model berbeda, simpan peta di `bone-map.json` (jangan menebak)
 | 15 Jari / Tangan | `LeftHandThumb1..3`, `Index1..3`, `Middle1..3`, `Ring1..3`, `Pinky1..3` | `leftThumbProximal..`, dst. |
 | Tungkai & Kaki | `LeftUpLeg`, `LeftLeg`, `LeftFoot`, `LeftToeBase` | `leftUpperLeg`, `leftLowerLeg`, `leftFoot`, `leftToes` |
 
-## 4. Catatan FBX vs GLB
+## 4. Catatan Format FBX & GLB
 
-- **FBX**: memakai `FBXLoader`, sering bersatuan sentimeter (`~177` untuk 1,77 m). Three.js membuang titik dua (`mixamorig:Hips` → `mixamorigHips`).
-- **GLB** *(belum didukung generator Node)*: memakai `GLTFLoader` (`gltf.scene`, `gltf.animations`), umumnya bersatuan meter (`~1,77`).
-- **Ekspresi / Morph Target**: baca `mesh.morphTargetDictionary`. Pada `model.fbx` saat ini daftar morph target kosong (`[]`), sehingga ekspresi wajah memerlukan model yang memiliki blendshape (mis. VRM/ReadyPlayerMe/FBX ber-morph).
+- **FBX & GLB (keduanya didukung & teruji)**: `loadRig` memuat `.fbx` (`FBXLoader`, umumnya sentimeter) maupun `.glb`/`.gltf` (`GLTFLoader`, umumnya meter), mendeteksi satuan otomatis (`unitToCm`), dan mengukur metrologi anatomis (`rig.m`) langsung dari tulang & mesh ter-skinning.
+- **Argumen CLI & Pemisahan Output**: semua script menerima `--model <path>`, `--bone-map <path>`, `--rig-limits <path>`, dan `--out-dir <dir>`. Output default `model.fbx` di root (`clips/`, `report-*.json`, `preview-*.png`), sedangkan model lain otomatis dipisah ke `out/<stem>/`.
+- **Ekspresi / Morph Target**: baca `mesh.morphTargetDictionary`. Model tanpa morph target (`[]`) tidak memiliki ekspresi wajah hingga diberi blendshape.

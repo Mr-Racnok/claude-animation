@@ -1,14 +1,18 @@
-// Render close-up 6 preset tangan & jari (sisi kiri & kanan) untuk verifikasi anatomi jari dan oposisi jempol.
-// Pakai: node .claude/skills/animasi-karakter-3d/scripts/hands-preview.mjs [model.fbx]
-import { writeFileSync } from 'node:fs';
+// Render close-up 6 preset tangan & jari (sisi kiri & kanan) — mendukung FBX & GLB, unit-independent!
+// Pakai: node .claude/skills/animasi-karakter-3d/scripts/hands-preview.mjs [--model pria-remaja.glb] [--bone-map ...] [--out-dir ...]
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { PNG } from 'pngjs';
-import { loadRig, HAND_PRESETS, V } from './rig.mjs';
+import { loadRig, parseCliArgs, HAND_PRESETS, V } from './rig.mjs';
 
-const rig = loadRig(process.argv[2] || 'model.fbx');
+const cli = parseCliArgs(process.argv.slice(2));
+const rig = await loadRig(cli.model, { boneMap: cli.boneMap, rigLimits: cli.rigLimits });
 const presets = Object.keys(HAND_PRESETS);
+const cm = rig.cm;
+const handScale = rig.m.handLen / (21.8 * cm); // normalisasi zoom agar tangan terlihat penuh di kotak 240x240
 
 const S = 2, CW = 240, CH = 240;
-const COLS = presets.length, ROWS = 3; // Baris 0: kiri telapak 3/4, Baris 1: kiri profil samping, Baris 2: kanan telapak 3/4
+const COLS = presets.length, ROWS = 3;
 const W = COLS * CW, H = ROWS * CH, SW = W * S, SH = H * S;
 const rgb = new Uint8Array(SW * SH * 3); rgb.fill(244);
 const zbuf = new Float32Array(SW * SH); zbuf.fill(-1e9);
@@ -69,27 +73,22 @@ function fillTri(x0, y0, z0, x1, y1, z1, x2, y2, z2, r, g, b, cx0, cy0, cx1, cy1
   }
 }
 
+const radLim = (rig.m.handLen * 1.18) ** 2;
+const sc = 8.2 * rig.unitToCm / handScale;
+
 for (let col = 0; col < presets.length; col++) {
   const name = presets[col];
   rig.reset();
-  // Tangan dalam T-pose (telapak menghadap -Y, jari mengarah +X kiri / -X kanan, ibu jari ke +Z)
   rig.setHandPose('left', name);
   rig.setHandPose('right', name);
-  const tris = rig.mesh();
-  const cL = rig.wp('leftHand').clone().add(V(9, -2, 1));
-  const cR = rig.wp('rightHand').clone().add(V(-9, -2, 1));
-
-  // Filter hanya segitiga di sekitar masing-masing tangan (radius 24 cm) agar sangat cepat
-  const near = (center) => tris.filter(t => {
-    const dx = t[0][0] - center.x, dy = t[0][1] - center.y, dz = t[0][2] - center.z;
-    return dx * dx + dy * dy + dz * dz < 24 * 24;
-  });
-  const tL = near(cL), tR = near(cR);
+  const tf = rig.meshFlat();
+  const cL = rig.wp('leftHand').clone().add(V(rig.m.handLen * 0.44, -2 * cm, 1 * cm));
+  const cR = rig.wp('rightHand').clone().add(V(-rig.m.handLen * 0.44, -2 * cm, 1 * cm));
 
   const specs = [
-    { row: 0, tris: tL, center: cL, mode: 'palmL', label: name },
-    { row: 1, tris: tL, center: cL, mode: 'sideL', label: col === 0 ? 'L-SIDE' : '' },
-    { row: 2, tris: tR, center: cR, mode: 'palmR', label: col === 0 ? 'R-PALM' : '' },
+    { row: 0, center: cL, mode: 'palmL', label: name },
+    { row: 1, center: cL, mode: 'sideL', label: col === 0 ? 'L-SIDE' : '' },
+    { row: 2, center: cR, mode: 'palmR', label: col === 0 ? 'R-PALM' : '' },
   ];
 
   for (const sp of specs) {
@@ -98,33 +97,26 @@ for (let col = 0; col < presets.length; col++) {
     drawLine(cx0, cy0, cx1, cy0, 212, 212, 218);
     drawLine(cx0, cy0, cx0, cy1, 212, 212, 218);
 
-    const proj = (p) => {
-      const dx = p[0] - sp.center.x, dy = p[1] - sp.center.y, dz = p[2] - sp.center.z;
-      const sc = 8.2;
-      if (sp.mode === 'sideL') {
-        // Profil samping dari +Z (sisi jempol) melihat jari melengkung ke bawah (-Y)
-        return { sx: (ox + CW / 2 + dx * sc) * S, sy: (oy + CH / 2 - dy * sc) * S, depth: dz };
-      }
-      // Tampak telapak dari bawah-depan (-Y dan +Z) agar semua 5 jari & oposisi jempol terbaca sangat jelas!
-      const signX = sp.mode === 'palmR' ? -1 : 1;
-      const x = dx * signX;
-      // Putar agar +X ke kanan, +Z ke atas, dan kamera melihat dari (-Y, +Z) sudut 35°
-      const a = 35 * Math.PI / 180;
-      const ry = dz * Math.cos(a) - (-dy) * Math.sin(a);
-      const rz = dz * Math.sin(a) + (-dy) * Math.cos(a);
+    const proj = (px, py, pz) => {
+      const dx = px - sp.center.x, dy = py - sp.center.y, dz = pz - sp.center.z;
+      if (sp.mode === 'sideL') return { sx: (ox + CW / 2 + dx * sc) * S, sy: (oy + CH / 2 - dy * sc) * S, depth: dz };
+      const signX = sp.mode === 'palmR' ? -1 : 1, x = dx * signX, a = 35 * Math.PI / 180;
+      const ry = dz * Math.cos(a) - (-dy) * Math.sin(a), rz = dz * Math.sin(a) + (-dy) * Math.cos(a);
       return { sx: (ox + CW / 2 + x * sc) * S, sy: (oy + CH / 2 - ry * sc) * S, depth: rz };
     };
 
-    for (const tri of sp.tris) {
-      const [a, b, c] = tri;
-      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const ccx = sp.center.x, ccy = sp.center.y, ccz = sp.center.z;
+    for (let i = 0; i < tf.length; i += 9) {
+      const ax = tf[i], ay = tf[i + 1], az = tf[i + 2];
+      if ((ax - ccx) ** 2 + (ay - ccy) ** 2 + (az - ccz) ** 2 > radLim) continue;
+      const bx = tf[i + 3], by = tf[i + 4], bz = tf[i + 5];
+      const cx = tf[i + 6], cy = tf[i + 7], cz = tf[i + 8];
+      const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       const nl = Math.hypot(nx, ny, nz) || 1;
       const l = sp.mode === 'sideL' ? [0.3, 0.4, 0.85] : [0.25, -0.82, 0.51];
-      const ndl = Math.abs((nx * l[0] + ny * l[1] + nz * l[2]) / nl);
-      const base = Math.round(clampVal(80 + 135 * ndl, 70, 230));
-      const p0 = proj(a), p1 = proj(b), p2 = proj(c);
+      const base = Math.round(clampVal(80 + 135 * Math.abs((nx * l[0] + ny * l[1] + nz * l[2]) / nl), 70, 230));
+      const p0 = proj(ax, ay, az), p1 = proj(bx, by, bz), p2 = proj(cx, cy, cz);
       fillTri(p0.sx, p0.sy, p0.depth, p1.sx, p1.sy, p1.depth, p2.sx, p2.sy, p2.depth, base, base, Math.min(base + 14, 245), cx0, cy0, cx1, cy1);
     }
     if (sp.label) drawText(cx0 + 10, cy0 + 10, sp.label, 55, 60, 75, 2);
@@ -141,5 +133,7 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
   const di = (y * W + x) * 4;
   png.data[di] = r >> 2; png.data[di + 1] = g >> 2; png.data[di + 2] = b >> 2; png.data[di + 3] = 255;
 }
-writeFileSync('preview-hands.png', PNG.sync.write(png));
-console.log(`Rendered preview-hands.png (${W}x${H})`);
+const outPath = cli.previewPath('hands');
+mkdirSync(dirname(outPath), { recursive: true });
+writeFileSync(outPath, PNG.sync.write(png));
+console.log(`Rendered ${outPath} (${W}x${H})`);

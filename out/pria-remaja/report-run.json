@@ -1,0 +1,24 @@
+{
+  "model": "pria-remaja.glb",
+  "cadenceSpm": 171.4,
+  "stepCm": 106.5,
+  "speedMps": 3.04,
+  "flightDurationPerStepS": 0.117,
+  "maxFlightMinAnkleCm": 22.2,
+  "maxSlipCmPerFrame": 0,
+  "maxContactHeightErrorCm": 0,
+  "maxIkMissCm": 0,
+  "lowestMeshCm": -0.03,
+  "kneeDeg": [
+    10,
+    111
+  ],
+  "elbowDeg": [
+    79,
+    97
+  ],
+  "hipBobCm": 7.4,
+  "counterRotationOk": true,
+  "loopClosed": true,
+  "pass": true
+}

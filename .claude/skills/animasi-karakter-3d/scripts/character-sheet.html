@@ -146,8 +146,9 @@ const resize = () => {
 };
 addEventListener('resize', resize); resize();
 
-// Muat model.fbx
-const obj = await new FBXLoader().loadAsync('model.fbx');
+// Muat model.fbx (otomatis mendeteksi apakah dibuka langsung dari .claude/skills/.../scripts/ atau dari root proyek)
+const BASE = location.pathname.includes('/scripts/') ? '../../../../' : '';
+const obj = await new FBXLoader().loadAsync(`${BASE}model.fbx`);
 scene.add(obj);
 document.getElementById('loading').style.display = 'none';
 
@@ -171,7 +172,7 @@ document.getElementById('skelToggle').onchange = e => { skelHelper.visible = e.t
 // Panel Ekspresi (otomatis mendeteksi morph target!)
 const morphBox = document.getElementById('morphBox');
 if (morphCount === 0) {
-  morphBox.innerHTML = `<div class="notice"><strong>0 morph target terdeteksi</strong> pada <code>model.fbx</code> (mesh <code>${meshes.map(m => m.name).join(', ')}</code>). Ekspresi wajah belum tersedia tanpa model ber-blendshape (VRM/GLB/FBX). Saat model memiliki blendshape, slider ekspresi otomatis muncul di sini.</div>`;
+  morphBox.innerHTML = `<div class="notice"><strong>0 morph target terdeteksi</strong> pada <code>model.fbx</code> (mesh <code>${meshes.map(m => m.name).join(', ')}</code>). Ekspresi wajah belum tersedia tanpa model FBX ber-blendshape (GLB belum didukung). Saat model memiliki blendshape, slider ekspresi otomatis muncul di sini.</div>`;
 } else {
   for (const m of meshes) {
     for (const [mName, idx] of Object.entries(m.morphTargetDictionary || {})) {
@@ -276,57 +277,46 @@ const propsGroup = new THREE.Group(); scene.add(propsGroup);
 const mixer = new THREE.AnimationMixer(obj);
 const clipCache = new Map();
 let activeAction = null, activeClipData = null, playing = true, speed = 1, fadeDur = 0.35;
-let waterGrid = null, ladderRungs = null, carriedMesh = null, activeLad = null, activeObj = null;
+let waterGrid = null, animatedColliders = [];
+const qAxisX = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+const qAxisZ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 
 function clearProps() {
   while (propsGroup.children.length) propsGroup.remove(propsGroup.children[0]);
-  waterGrid = null; ladderRungs = null; carriedMesh = null; activeLad = null; activeObj = null;
+  waterGrid = null; animatedColliders = [];
   scene.background = null; grid.visible = true;
 }
 
 function mountProps(clip) {
   clearProps();
-  const b = clip.props?.bench;
-  if (b) {
-    const mat = new THREE.MeshStandardMaterial({ color: 0x96643c, roughness: 0.7 });
-    const top = new THREE.Mesh(new THREE.BoxGeometry(b.half * 2, 6, b.z1 - b.z0), mat);
-    top.position.set(0, b.top - 3, (b.z0 + b.z1) / 2); propsGroup.add(top);
-    for (const lx of [-b.half + 5, b.half - 5]) for (const lz of [b.z0 + 5, b.z1 - 5]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(4, b.top - 6, 4), mat);
-      leg.position.set(lx, (b.top - 6) / 2, lz); propsGroup.add(leg);
+  // Bangun semua benda padat langsung dari clip.colliders (1 sumber kebenaran dengan collision.mjs & render.mjs!)
+  for (const c of (clip.colliders || [])) {
+    if (c.visual === false || c.type === 'plane') continue;
+    let geo;
+    if (c.type === 'box') geo = new THREE.BoxGeometry(c.size[0], c.size[1], c.size[2]);
+    else if (c.type === 'cylinder') geo = new THREE.CylinderGeometry(c.radius, c.radius, c.height, 20);
+    else if (c.type === 'capsule') {
+      const a = new THREE.Vector3(...c.a), b = new THREE.Vector3(...c.b);
+      geo = new THREE.CapsuleGeometry(c.radius, a.distanceTo(b), 6, 16);
+    } else if (c.type === 'mesh') {
+      geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(c.positions), 3));
+      if (c.indices) geo.setIndex(c.indices);
+      geo.computeVertexNormals();
     }
-  }
-  const st = clip.props?.stairs;
-  if (st) {
-    const sm = new THREE.MeshStandardMaterial({ color: 0x9b958a, roughness: 0.78 });
-    const em = new THREE.MeshStandardMaterial({ color: 0x706b62, roughness: 0.65 });
-    for (let s = 0; s < st.count; s++) {
-      const d = s < st.count - 1 ? st.tread : st.landingDepth, h = (s + 1) * st.rise, zc = st.z0 + s * st.tread + d / 2;
-      const blk = new THREE.Mesh(new THREE.BoxGeometry(st.width, h, d), sm); blk.position.set(0, h / 2, zc);
-      const lip = new THREE.Mesh(new THREE.BoxGeometry(st.width + 1, 2, d + 0.5), em); lip.position.set(0, h - 0.8, zc);
-      propsGroup.add(blk, lip);
+    if (!geo) continue;
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: c.color || 0x998877, roughness: 0.6, metalness: 0.1 }));
+    const basePos = new THREE.Vector3(...(c.center || [0, 0, 0]));
+    let baseQuat = c.quat ? new THREE.Quaternion(...c.quat) : new THREE.Quaternion();
+    if (c.type === 'cylinder') {
+      if (c.axis === 'x') baseQuat = baseQuat.clone().multiply(qAxisX);
+      else if (c.axis === 'z') baseQuat = baseQuat.clone().multiply(qAxisZ);
     }
+    mesh.position.copy(basePos); mesh.quaternion.copy(baseQuat);
+    propsGroup.add(mesh);
+    if (c.keys?.length || c.scroll) animatedColliders.push({ def: c, mesh, basePos, baseQuat });
   }
-  const tbl = clip.props?.table;
-  if (tbl) {
-    const wood = new THREE.MeshStandardMaterial({ color: 0x9a6d43, roughness: 0.65 });
-    const top = new THREE.Mesh(new THREE.BoxGeometry(tbl.half * 2, 5, tbl.z1 - tbl.z0), wood);
-    top.position.set(0, tbl.top - 2.5, (tbl.z0 + tbl.z1) / 2); propsGroup.add(top);
-    for (const lx of [-tbl.half + 5, tbl.half - 5]) for (const lz of [tbl.z0 + 5, tbl.z1 - 5]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(4.5, tbl.top - 5, 4.5), wood);
-      leg.position.set(lx, (tbl.top - 5) / 2, lz); propsGroup.add(leg);
-    }
-  }
-  const po = clip.props?.object;
-  if (po) {
-    const g = new THREE.Group();
-    g.add(new THREE.Mesh(new THREE.CylinderGeometry(po.radius, po.radius, po.height, 24),
-      new THREE.MeshStandardMaterial({ color: 0x2b8ec9, roughness: 0.25, metalness: 0.15 })));
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(po.radius * 0.72, po.radius * 0.72, 2.5, 20),
-      new THREE.MeshStandardMaterial({ color: 0x1d2633, roughness: 0.4 }));
-    cap.position.y = po.height / 2 + 1.25; g.add(cap);
-    propsGroup.add(g); carriedMesh = g; activeObj = po;
-  }
+  if (clip.props?.ladder) grid.visible = false;
   const w = clip.props?.water;
   if (w) {
     scene.background = new THREE.Color(0x132230);
@@ -337,25 +327,12 @@ function mountProps(clip) {
     waterGrid.position.y = w.y + 0.2; waterGrid.material.transparent = true; waterGrid.material.opacity = 0.35;
     propsGroup.add(waterGrid);
   }
-  const lad = clip.props?.ladder;
-  if (lad) {
-    grid.visible = false; activeLad = lad;
-    const rm = new THREE.MeshStandardMaterial({ color: 0xa67340, roughness: 0.65 });
-    const rg = new THREE.MeshStandardMaterial({ color: 0xc9965b, roughness: 0.55 });
-    for (const sx of [-lad.halfWidth, lad.halfWidth]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(4.5, 620, 6.5), rm); rail.position.set(sx, 120, lad.z); propsGroup.add(rail);
-    }
-    ladderRungs = new THREE.Group();
-    const geo = new THREE.CylinderGeometry(1.9, 1.9, lad.halfWidth * 2, 16); geo.rotateZ(Math.PI / 2);
-    for (let m = -6; m <= 12; m++) { const r = new THREE.Mesh(geo, rg); r.position.set(0, lad.y0 + m * lad.rungSpacing, lad.z); ladderRungs.add(r); }
-    propsGroup.add(ladderRungs);
-  }
 }
 
 const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), rad = THREE.MathUtils.degToRad;
 async function loadClip(id) {
   if (clipCache.has(id)) return clipCache.get(id);
-  const data = await fetch(`clips/${id}.json`).then(r => r.json());
+  const data = await fetch(`${BASE}clips/${id}.json`).then(r => r.json());
   const tracks = [];
   for (const tr of data.tracks) {
     const bone = bonesByName[tr.bone];
@@ -438,16 +415,22 @@ renderer.setAnimationLoop(() => {
   }
   grid.position.z = -zScroll;
   if (waterGrid) waterGrid.position.z = -zScroll;
-  if (ladderRungs && activeLad && activeAction) {
-    ladderRungs.position.y = -((activeAction.time * (activeClipData?.params?.climbSpeedCmPerS || 0)) % activeLad.rungSpacing);
-  }
-  if (carriedMesh && activeObj?.keys?.length && activeAction) {
-    const ks = activeObj.keys, tNow = activeAction.time;
-    let idx = 0; while (idx < ks.length - 2 && ks[idx + 1].t < tNow) idx++;
-    const k0 = ks[idx], k1 = ks[idx + 1];
-    const u = k1.t > k0.t ? THREE.MathUtils.clamp((tNow - k0.t) / (k1.t - k0.t), 0, 1) : 0;
-    pA.set(...k0.p); pB.set(...k1.p); carriedMesh.position.lerpVectors(pA, pB, u);
-    qA.set(...k0.q); qB.set(...k1.q); carriedMesh.quaternion.slerpQuaternions(qA, qB, u);
+  if (activeAction) {
+    const tNow = activeAction.time;
+    for (const item of animatedColliders) {
+      const c = item.def;
+      if (c.keys?.length) {
+        const ks = c.keys; let idx = 0; while (idx < ks.length - 2 && ks[idx + 1].t < tNow) idx++;
+        const k0 = ks[idx], k1 = ks[Math.min(idx + 1, ks.length - 1)];
+        const u = k1.t > k0.t ? THREE.MathUtils.clamp((tNow - k0.t) / (k1.t - k0.t), 0, 1) : 0;
+        pA.set(...k0.p); pB.set(...k1.p); item.mesh.position.lerpVectors(pA, pB, u);
+        if (k0.q && k1.q) { qA.set(...k0.q); qB.set(...k1.q); item.mesh.quaternion.slerpQuaternions(qA, qB, u); }
+      } else if (c.scroll) {
+        const sh = c.scroll.speed < 0 ? -((tNow * Math.abs(c.scroll.speed)) % c.scroll.period) : ((tNow * c.scroll.speed) % c.scroll.period);
+        item.mesh.position.copy(item.basePos);
+        item.mesh.position[c.scroll.axis] += sh;
+      }
+    }
   }
   if (activeAction && activeClipData) {
     const d = activeClipData.duration || 1;

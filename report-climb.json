@@ -1,17 +1,18 @@
 {
+  "model": "model.fbx",
   "climbSpeedMps": 0.46,
-  "rungSpacingCm": 31.9,
+  "rungSpacingCm": 32,
   "maxHandSlipCmPerFrame": 0,
-  "maxFootSlipCmPerFrame": 0,
-  "maxArmIkMissCm": 0.01,
+  "maxFootSlipCmPerFrame": 0.001,
+  "maxArmIkMissCm": 0.72,
   "maxLegIkMissCm": 0.01,
-  "kneeClearanceFromLadderCm": 0.6,
+  "kneeClearanceFromLadderCm": 6.6,
   "kneeDeg": [
-    46,
-    124
+    10,
+    120
   ],
   "elbowDeg": [
-    34,
+    13,
     117
   ],
   "loopClosed": true,

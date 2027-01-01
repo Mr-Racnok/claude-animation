@@ -1,10 +1,11 @@
 {
+  "model": "model.fbx",
   "durationS": 5.4,
-  "objectLiftCm": 29,
+  "objectLiftCm": 29.6,
   "maxArmIkMissCm": 0.01,
   "maxLegIkMissCm": 0.01,
   "maxFootSlipCmPerFrame": 0.0001,
-  "lowestMeshCm": 0.4,
+  "lowestMeshCm": 0.41,
   "standingKneeDeg": 17,
   "loopClosed": true,
   "pass": true

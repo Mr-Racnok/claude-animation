@@ -1,0 +1,9 @@
+{
+  "model": "pria-remaja.glb",
+  "maxSlipCmPerFrame": 0.01,
+  "maxIkMissCm": 0.12,
+  "lowestMeshCm": -0.01,
+  "standingKneeDeg": 16,
+  "meanWalkHipDropCm": 2.7,
+  "pass": true
+}

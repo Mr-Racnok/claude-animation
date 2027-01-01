@@ -1,20 +1,21 @@
 {
+  "model": "model.fbx",
   "cadenceSpm": 171.4,
-  "stepCm": 113.4,
-  "speedMps": 3.24,
+  "stepCm": 113.8,
+  "speedMps": 3.25,
   "flightDurationPerStepS": 0.117,
-  "maxFlightMinAnkleCm": 22.6,
+  "maxFlightMinAnkleCm": 22.7,
   "maxSlipCmPerFrame": 0.001,
   "maxContactHeightErrorCm": 0.01,
   "maxIkMissCm": 0.01,
-  "lowestMeshCm": -0.2,
+  "lowestMeshCm": -0.23,
   "kneeDeg": [
     10,
     113
   ],
   "elbowDeg": [
     82,
-    101
+    100
   ],
   "hipBobCm": 7.9,
   "counterRotationOk": true,

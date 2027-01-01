@@ -1,24 +1,29 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Animation viewer</title>
 <style>
   body{margin:0;overflow:hidden;background:#1b1d22;font-family:system-ui,sans-serif}
-  #hud{position:fixed;top:14px;left:14px;display:flex;flex-wrap:wrap;gap:6px;z-index:10;max-width:calc(100vw - 28px)}
+  #hud{position:fixed;top:14px;left:14px;display:flex;flex-wrap:wrap;gap:6px;z-index:10;max-width:calc(100vw - 28px);align-items:center}
   #hud a{padding:6px 12px;border-radius:8px;background:rgba(255,255,255,.1);color:#d7dce6;text-decoration:none;font-size:13px;font-weight:600;backdrop-filter:blur(6px)}
   #hud a:hover{background:rgba(255,255,255,.2)}
   #hud a.active{background:#4f8cff;color:#fff}
+  #hud a.modelBtn{background:rgba(46,196,134,.22);border:1px solid rgba(46,196,134,.45)}
+  #hud a.modelBtn.active{background:#1fa873;color:#fff}
   #hint{position:fixed;bottom:14px;left:14px;color:rgba(215,220,230,.65);font-size:12px;z-index:10}
 </style>
 <nav id="hud">
-  <a href="?clip=idle" data-clip="idle">Idle</a>
-  <a href="?clip=walk" data-clip="walk">Walk</a>
-  <a href="?clip=run" data-clip="run">Run</a>
-  <a href="?clip=jump" data-clip="jump">Jump</a>
-  <a href="?clip=sit" data-clip="sit">Sit</a>
-  <a href="?clip=stairs" data-clip="stairs">Stairs</a>
-  <a href="?clip=grab" data-clip="grab">Grab</a>
-  <a href="?clip=swim" data-clip="swim">Swim</a>
-  <a href="?clip=crawl" data-clip="crawl">Crawl</a>
-  <a href="?clip=climb" data-clip="climb">Climb</a>
-  <a href="?clip=mocap" data-clip="mocap">Mocap</a>
+  <a id="mFbx" class="modelBtn" href="#">model.fbx</a>
+  <a id="mGlb" class="modelBtn" href="#">pria-remaja.glb</a>
+  <span style="width:6px"></span>
+  <a data-clip="idle" href="#">Idle</a>
+  <a data-clip="walk" href="#">Walk</a>
+  <a data-clip="run" href="#">Run</a>
+  <a data-clip="jump" href="#">Jump</a>
+  <a data-clip="sit" href="#">Sit</a>
+  <a data-clip="stairs" href="#">Stairs</a>
+  <a data-clip="grab" href="#">Grab</a>
+  <a data-clip="swim" href="#">Swim</a>
+  <a data-clip="crawl" href="#">Crawl</a>
+  <a data-clip="climb" href="#">Climb</a>
+  <a data-clip="mocap" href="#">Mocap</a>
   <a href="character-sheet.html" style="background:rgba(79,140,255,.22)">Character Sheet ↗</a>
 </nav>
 <div id="hint"></div>
@@ -26,30 +31,61 @@
 <script type="module">
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-const name = new URLSearchParams(location.search).get('clip') || 'walk';
-document.title = `Animation viewer — ${name}`;
-document.querySelector(`#hud a[data-clip="${name}"]`)?.classList.add('active');
+
+const params = new URLSearchParams(location.search);
+const name = params.get('clip') || 'walk';
+const model = params.get('model') || 'model.fbx';
+const isDefault = model.toLowerCase() === 'model.fbx';
+const stem = model.replace(/\.[^.]+$/, '').split('/').pop();
+const BASE = location.pathname.includes('/scripts/') ? '../../../../' : '';
+const clipUrl = isDefault ? `${BASE}clips/${name}.json` : `${BASE}out/${stem}/clips/${name}.json`;
+
+document.title = `Animation viewer — ${model} · ${name}`;
+document.getElementById('mFbx').href = `?model=model.fbx&clip=${name}`;
+document.getElementById('mGlb').href = `?model=pria-remaja.glb&clip=${name}`;
+document.getElementById(isDefault ? 'mFbx' : 'mGlb')?.classList.add('active');
+document.querySelectorAll('#hud a[data-clip]').forEach(a => {
+  a.href = `?model=${encodeURIComponent(model)}&clip=${a.dataset.clip}`;
+  if (a.dataset.clip === name) a.classList.add('active');
+});
+
 const r = new THREE.WebGLRenderer({ antialias: true }); document.body.append(r.domElement);
-const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 1, 1, 5000);
-cam.position.set(380, 140, 160);
-const ctl = new OrbitControls(cam, r.domElement); ctl.target.set(0, 90, 0); ctl.update();
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 1, 0.05, 5000);
+const ctl = new OrbitControls(cam, r.domElement);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x333344, 2.5));
-const dirLight = new THREE.DirectionalLight(0xffffff, 1.0); dirLight.position.set(200, 350, 180); scene.add(dirLight);
-const grid = new THREE.GridHelper(1000, 20, 0x888888, 0x444444); scene.add(grid);
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
 const resize = () => { r.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
-const [obj, clip] = await Promise.all([new FBXLoader().loadAsync('model.fbx'), fetch(`clips/${name}.json`).then(x => x.json())]);
+
+async function loadModel(url) {
+  if (/\.glb$|\.gltf$/i.test(url)) return (await new GLTFLoader().loadAsync(url)).scene;
+  return await new FBXLoader().loadAsync(url);
+}
+const [obj, clip] = await Promise.all([loadModel(`${BASE}${model}`), fetch(clipUrl).then(x => x.json())]);
 scene.add(obj);
+obj.updateMatrixWorld(true);
+
+const box = new THREE.Box3().setFromObject(obj);
+const H = box.max.y - box.min.y || (clip.height || 177);
+const S = H / 177; // faktor skala kamera & grid otomatis (1.0 untuk cm, ~0.0108 untuk meter!)
+const uToM = clip.unitToCm > 10 ? 0.01 : 1.0;
+cam.near = Math.max(0.01, 0.5 * S); cam.far = Math.max(100, 5000 * S); cam.updateProjectionMatrix();
+dirLight.position.set(200 * S, 350 * S, 180 * S); scene.add(dirLight);
+const grid = new THREE.GridHelper(1000 * S, 20, 0x888888, 0x444444); scene.add(grid);
+cam.position.set(380 * S, 140 * S, 160 * S); ctl.target.set(0, 90 * S, 0); ctl.update();
+
 const q = new THREE.Quaternion(), e = new THREE.Euler(), rad = THREE.MathUtils.degToRad;
 const tracks = clip.tracks.map(tr => {
   let bone; obj.traverse(o => { if (!bone && o.isBone && o.name === tr.bone) bone = o; });
+  if (!bone) return null;
   const times = tr.keys.map(k => k.t);
   if (tr.property === 'position') return new THREE.VectorKeyframeTrack(bone.uuid + '.position', times,
     tr.keys.flatMap(k => k.v.map((v, i) => bone.position.getComponent(i) + v)));
   return new THREE.QuaternionKeyframeTrack(bone.uuid + '.quaternion', times, tr.keys.flatMap(k =>
     bone.quaternion.clone().multiply(q.setFromEuler(e.set(...k.v.map(rad)))).toArray()));
-});
+}).filter(Boolean);
 const mixer = new THREE.AnimationMixer(obj);
 const action = mixer.clipAction(new THREE.AnimationClip(name, clip.duration, tracks));
 if (clip.loop === false) {
@@ -59,118 +95,87 @@ if (clip.loop === false) {
 }
 action.play();
 
-// Prop 1: Bangku duduk (sit)
-const b = clip.props?.bench;
-if (b) {
-  const mat = new THREE.MeshStandardMaterial({ color: 0x96643c, roughness: 0.7 });
-  const top = new THREE.Mesh(new THREE.BoxGeometry(b.half * 2, 6, b.z1 - b.z0), mat);
-  top.position.set(0, b.top - 3, (b.z0 + b.z1) / 2); scene.add(top);
-  for (const lx of [-b.half + 5, b.half - 5]) for (const lz of [b.z0 + 5, b.z1 - 5]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(4, b.top - 6, 4), mat);
-    leg.position.set(lx, (b.top - 6) / 2, lz); scene.add(leg);
+// Bangun SEMUA benda padat langsung dari clip.colliders (1 sumber kebenaran dengan collision.mjs & render.mjs!)
+const animatedColliders = [];
+const qAxisX = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+const qAxisZ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+for (const c of (clip.colliders || [])) {
+  if (c.visual === false || c.type === 'plane') continue;
+  let geo;
+  if (c.type === 'box') geo = new THREE.BoxGeometry(c.size[0], c.size[1], c.size[2]);
+  else if (c.type === 'cylinder') geo = new THREE.CylinderGeometry(c.radius, c.radius, c.height, 20);
+  else if (c.type === 'capsule') {
+    const a = new THREE.Vector3(...c.a), b = new THREE.Vector3(...c.b);
+    geo = new THREE.CapsuleGeometry(c.radius, a.distanceTo(b), 6, 16);
+  } else if (c.type === 'mesh') {
+    geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(c.positions), 3));
+    if (c.indices) geo.setIndex(c.indices);
+    geo.computeVertexNormals();
   }
+  if (!geo) continue;
+  const mat = new THREE.MeshStandardMaterial({ color: c.color || 0x998877, roughness: 0.6, metalness: 0.1 });
+  const mesh = new THREE.Mesh(geo, mat);
+  const basePos = new THREE.Vector3(...(c.center || [0, 0, 0]));
+  let baseQuat = c.quat ? new THREE.Quaternion(...c.quat) : new THREE.Quaternion();
+  if (c.type === 'cylinder') {
+    if (c.axis === 'x') baseQuat = baseQuat.clone().multiply(qAxisX);
+    else if (c.axis === 'z') baseQuat = baseQuat.clone().multiply(qAxisZ);
+  }
+  mesh.position.copy(basePos); mesh.quaternion.copy(baseQuat);
+  scene.add(mesh);
+  if (c.keys?.length || c.scroll) animatedColliders.push({ def: c, mesh, basePos, baseQuat });
 }
 
-// Prop 2: Tangga undak (stairs)
-const st = clip.props?.stairs;
-if (st) {
-  const stepMat = new THREE.MeshStandardMaterial({ color: 0x9b958a, roughness: 0.78 });
-  const edgeMat = new THREE.MeshStandardMaterial({ color: 0x706b62, roughness: 0.65 });
-  for (let s = 0; s < st.count; s++) {
-    const depth = s < st.count - 1 ? st.tread : st.landingDepth;
-    const h = (s + 1) * st.rise;
-    const zCenter = st.z0 + s * st.tread + depth / 2;
-    const block = new THREE.Mesh(new THREE.BoxGeometry(st.width, h, depth), stepMat);
-    block.position.set(0, h / 2, zCenter); scene.add(block);
-    const treadLip = new THREE.Mesh(new THREE.BoxGeometry(st.width + 1, 2, depth + 0.5), edgeMat);
-    treadLip.position.set(0, h - 0.8, zCenter); scene.add(treadLip);
-  }
-  cam.position.set(345, 185, 195); ctl.target.set(-15, 100, 50); ctl.update();
-}
-
-// Prop 3: Meja & benda silinder yang dipegang (grab)
-let carriedMesh = null;
-const tbl = clip.props?.table;
-const propObj = clip.props?.object;
-if (tbl) {
-  const wood = new THREE.MeshStandardMaterial({ color: 0x9a6d43, roughness: 0.65 });
-  const top = new THREE.Mesh(new THREE.BoxGeometry(tbl.half * 2, 5, tbl.z1 - tbl.z0), wood);
-  top.position.set(0, tbl.top - 2.5, (tbl.z0 + tbl.z1) / 2); scene.add(top);
-  for (const lx of [-tbl.half + 5, tbl.half - 5]) for (const lz of [tbl.z0 + 5, tbl.z1 - 5]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(4.5, tbl.top - 5, 4.5), wood);
-    leg.position.set(lx, (tbl.top - 5) / 2, lz); scene.add(leg);
-  }
-}
-if (propObj) {
-  const grp = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(propObj.radius, propObj.radius, propObj.height, 24),
-    new THREE.MeshStandardMaterial({ color: 0x2b8ec9, roughness: 0.25, metalness: 0.15 }));
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(propObj.radius * 0.72, propObj.radius * 0.72, 2.5, 20),
-    new THREE.MeshStandardMaterial({ color: 0x1d2633, roughness: 0.4 }));
-  cap.position.y = propObj.height / 2 + 1.25;
-  grp.add(body, cap);
-  scene.add(grp);
-  carriedMesh = grp;
-  cam.position.set(-235, 150, 215); ctl.target.set(-8, 108, 22); ctl.update();
-}
-
-// Prop 4 & 5: Permukaan air (swim) & tangga vertikal (climb)
-let waterGrid = null, ladderRungs = null;
+let waterGrid = null;
 const w = clip.props?.water;
-const lad = clip.props?.ladder;
 if (w) {
   scene.background = new THREE.Color(0x132230);
-  const surf = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200),
+  const surf = new THREE.Mesh(new THREE.PlaneGeometry(1200 * S, 1200 * S),
     new THREE.MeshPhysicalMaterial({ color: 0x2699e6, transparent: true, opacity: 0.24, roughness: 0.15, side: THREE.DoubleSide, depthWrite: false }));
   surf.rotation.x = -Math.PI / 2; surf.position.y = w.y; scene.add(surf);
-  waterGrid = new THREE.GridHelper(1000, 20, 0x55bbff, 0x226699);
-  waterGrid.position.y = w.y + 0.2; waterGrid.material.transparent = true; waterGrid.material.opacity = 0.35;
+  waterGrid = new THREE.GridHelper(1000 * S, 20, 0x55bbff, 0x226699);
+  waterGrid.position.y = w.y + 0.2 * S; waterGrid.material.transparent = true; waterGrid.material.opacity = 0.35;
   scene.add(waterGrid);
-  cam.position.set(330, w.y + 115, 200); ctl.target.set(0, w.y - 6, 15); ctl.update();
-} else if (lad) {
+  cam.position.set(330 * S, w.y + 115 * S, 200 * S); ctl.target.set(0, w.y - 6 * S, 15 * S); ctl.update();
+} else if (clip.props?.ladder) {
   grid.visible = false;
-  const railMat = new THREE.MeshStandardMaterial({ color: 0xa67340, roughness: 0.65 });
-  const rungMat = new THREE.MeshStandardMaterial({ color: 0xc9965b, roughness: 0.55 });
-  for (const sx of [-lad.halfWidth, lad.halfWidth]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(4.5, 620, 6.5), railMat);
-    rail.position.set(sx, 120, lad.z); scene.add(rail);
-  }
-  ladderRungs = new THREE.Group();
-  const rungGeo = new THREE.CylinderGeometry(1.9, 1.9, lad.halfWidth * 2, 16);
-  rungGeo.rotateZ(Math.PI / 2);
-  for (let m = -6; m <= 12; m++) {
-    const rung = new THREE.Mesh(rungGeo, rungMat);
-    rung.position.set(0, lad.y0 + m * lad.rungSpacing, lad.z);
-    ladderRungs.add(rung);
-  }
-  scene.add(ladderRungs);
-  cam.position.set(310, 145, -165); ctl.target.set(0, 108, 22); ctl.update();
+  cam.position.set(310 * S, 145 * S, -165 * S); ctl.target.set(0, 108 * S, 22 * S); ctl.update();
+} else if (clip.props?.stairs) {
+  cam.position.set(345 * S, 185 * S, 195 * S); ctl.target.set(-15 * S, 100 * S, 50 * S); ctl.update();
+} else if (clip.props?.table) {
+  cam.position.set(-235 * S, 150 * S, 215 * S); ctl.target.set(-8 * S, 108 * S, 22 * S); ctl.update();
 } else if (name === 'crawl') {
-  cam.position.set(270, 95, 130); ctl.target.set(0, 35, 10); ctl.update();
+  cam.position.set(270 * S, 95 * S, 130 * S); ctl.target.set(0, 35 * S, 10 * S); ctl.update();
 } else if (name === 'jump') {
-  cam.position.set(420, 155, 190); ctl.target.set(0, 115, 0); ctl.update();
-} else if (name === 'idle') {
-  cam.position.set(160, 135, 290); ctl.target.set(0, 95, 0); ctl.update();
+  cam.position.set(420 * S, 155 * S, 190 * S); ctl.target.set(0, 115 * S, 0); ctl.update();
+} else if (name === 'idle' || name === 'mocap') {
+  cam.position.set(160 * S, 135 * S, 290 * S); ctl.target.set(0, 95 * S, 0); ctl.update();
 }
 
 const pA = new THREE.Vector3(), pB = new THREE.Vector3(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion();
 const timer = new THREE.Clock(); let z = 0;
 r.setAnimationLoop(() => {
   const dt = timer.getDelta(); mixer.update(dt);
-  z = (z + (clip.params?.speedCmPerS || 0) * dt) % 50;
+  const gridStep = 50 * S;
+  z = (z + (clip.params?.speedCmPerS || 0) * uToM * dt) % gridStep;
   grid.position.z = -z;
   if (waterGrid) waterGrid.position.z = -z;
-  if (ladderRungs && lad) {
-    ladderRungs.position.y = -((action.time * (clip.params?.climbSpeedCmPerS || 0)) % lad.rungSpacing);
-  }
-  if (carriedMesh && propObj?.keys?.length) {
-    const ks = propObj.keys, tNow = action.time;
-    let idx = 0;
-    while (idx < ks.length - 2 && ks[idx + 1].t < tNow) idx++;
-    const k0 = ks[idx], k1 = ks[idx + 1];
-    const u = k1.t > k0.t ? THREE.MathUtils.clamp((tNow - k0.t) / (k1.t - k0.t), 0, 1) : 0;
-    pA.set(...k0.p); pB.set(...k1.p); carriedMesh.position.lerpVectors(pA, pB, u);
-    qA.set(...k0.q); qB.set(...k1.q); carriedMesh.quaternion.slerpQuaternions(qA, qB, u);
+  const tNow = action.time;
+  for (const item of animatedColliders) {
+    const c = item.def;
+    if (c.keys?.length) {
+      const ks = c.keys; let idx = 0;
+      while (idx < ks.length - 2 && ks[idx + 1].t < tNow) idx++;
+      const k0 = ks[idx], k1 = ks[Math.min(idx + 1, ks.length - 1)];
+      const u = k1.t > k0.t ? THREE.MathUtils.clamp((tNow - k0.t) / (k1.t - k0.t), 0, 1) : 0;
+      pA.set(...k0.p); pB.set(...k1.p); item.mesh.position.lerpVectors(pA, pB, u);
+      if (k0.q && k1.q) { qA.set(...k0.q); qB.set(...k1.q); item.mesh.quaternion.slerpQuaternions(qA, qB, u); }
+    } else if (c.scroll) {
+      const sh = c.scroll.speed < 0 ? -((tNow * Math.abs(c.scroll.speed)) % c.scroll.period) : ((tNow * c.scroll.speed) % c.scroll.period);
+      item.mesh.position.copy(item.basePos);
+      item.mesh.position[c.scroll.axis] += sh;
+    }
   }
   r.render(scene, cam);
 });

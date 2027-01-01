@@ -1,24 +1,21 @@
 {
+  "model": "model.fbx",
   "strokeRateCpm": 42.9,
   "speedMps": 1.48,
-  "waterYCm": 95.7,
+  "waterYCm": 96,
   "shoulderRollDeg": 42,
   "breathTurnDeg": 77.3,
   "maxArmIkMissCm": 0.01,
-  "wristDepthBelowWaterCm": 43.9,
+  "wristDepthBelowWaterCm": 44,
   "wristPeakAboveWaterCm": 11,
-  "elbowPeakAboveWaterCm": 27,
-  "kickAnkleRangeRelWaterCm": [
-    -43.3,
-    4.5
-  ],
+  "elbowPeakAboveWaterCm": 27.1,
   "kneeDeg": [
     4,
     23
   ],
   "elbowDeg": [
-    48,
-    108
+    47,
+    109
   ],
   "loopClosed": true,
   "pass": true

@@ -1,10 +1,11 @@
 {
+  "model": "model.fbx",
   "durationS": 8,
   "stairSteps": 4,
-  "totalClimbCm": 69.8,
-  "maxSlipCmPerFrame": 0.001,
+  "totalClimbCm": 70,
+  "maxSlipCmPerFrame": 0.002,
   "maxIkMissCm": 0.01,
-  "lowestFloorMeshCm": 0.3,
+  "lowestFloorMeshCm": 0.25,
   "stopKneeDeg": 17,
   "topLandingKneeDeg": 17,
   "pass": true

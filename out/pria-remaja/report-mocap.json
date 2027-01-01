@@ -1,0 +1,15 @@
+{
+  "model": "pria-remaja.glb",
+  "source": "demo-mediapipe-wave",
+  "frames": 121,
+  "durationS": 4,
+  "rawJitterCm": 2.282,
+  "filteredJitterCm": 0.631,
+  "jitterReductionPct": 72.3,
+  "maxSlipCmPerFrame": 0,
+  "maxIkMissCm": 0,
+  "lowestMeshCm": 0.02,
+  "rigLimitsClampedEvents": 0,
+  "loopClosed": true,
+  "pass": true
+}

@@ -1,0 +1,15 @@
+{
+  "model": "pria-remaja.glb",
+  "durationS": 8,
+  "breathsPerMin": 15,
+  "weightShiftLateralCm": 6,
+  "maxSlipCmPerFrame": 0,
+  "maxIkMissCm": 0,
+  "lowestMeshCm": 0.01,
+  "kneeDeg": [
+    14,
+    22
+  ],
+  "loopClosed": true,
+  "pass": true
+}

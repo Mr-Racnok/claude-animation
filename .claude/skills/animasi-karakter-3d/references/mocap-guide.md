@@ -13,7 +13,7 @@ Jalur ini mengubah rekaman video manusia biasa (HP/webcam) menjadi klip keyframe
 Pilih salah satu dari dua jalur:
 
 ### Jalur A: Langsung di Browser (Tanpa Instalasi Python — Disarankan di Windows)
-1. Buka `http://localhost:8080/mocap-capture.html` di Chrome/Edge.
+1. Buka `http://localhost:8080/.claude/skills/animasi-karakter-3d/scripts/mocap-capture.html` di Chrome/Edge (atau salin ke root proyek).
 2. Pilih file video (`.mp4` / `.webm`) atau nyalakan webcam.
 3. Klik **Mulai Rekam / Ekstrak**, tunggu sampai selesai, lalu klik **Unduh `pose3d.json`** dan simpan di folder proyek.
 
@@ -48,4 +48,4 @@ node .claude/skills/animasi-karakter-3d/scripts/mocap.mjs --demo
 ```bash
 node .claude/skills/animasi-karakter-3d/scripts/render.mjs preview-mocap.png
 ```
-Lalu buka `character-sheet.html` atau `viewer.html?clip=mocap` untuk melihat hasil 3D secara langsung.
+Lalu buka `.claude/skills/animasi-karakter-3d/scripts/character-sheet.html` atau `viewer.html?clip=mocap` untuk melihat hasil 3D secara langsung.

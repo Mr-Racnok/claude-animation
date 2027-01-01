@@ -1,0 +1,24 @@
+{
+  "model": "pria-remaja.glb",
+  "speedMps": 0.41,
+  "strideCm": 45.6,
+  "maxHandSlipCmPerFrame": 0.314,
+  "maxKneeSlipCmPerFrame": 0.008,
+  "maxArmIkMissCm": 3.9,
+  "maxKneeIkMissCm": 2.71,
+  "lowestMeshCm": 0.07,
+  "kneeDeg": [
+    92,
+    129
+  ],
+  "elbowDeg": [
+    13,
+    99
+  ],
+  "hipHeightRangeCm": [
+    40.5,
+    43.5
+  ],
+  "loopClosed": true,
+  "pass": false
+}

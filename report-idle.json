@@ -1,10 +1,11 @@
 {
+  "model": "model.fbx",
   "durationS": 8,
   "breathsPerMin": 15,
-  "weightShiftLateralCm": 5.4,
+  "weightShiftLateralCm": 5.3,
   "maxSlipCmPerFrame": 0,
   "maxIkMissCm": 0.007,
-  "lowestMeshCm": 0.4,
+  "lowestMeshCm": 0.41,
   "kneeDeg": [
     17,
     24

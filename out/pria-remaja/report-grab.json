@@ -1,0 +1,12 @@
+{
+  "model": "pria-remaja.glb",
+  "durationS": 5.4,
+  "objectLiftCm": 37.5,
+  "maxArmIkMissCm": 15.13,
+  "maxLegIkMissCm": 0,
+  "maxFootSlipCmPerFrame": 0,
+  "lowestMeshCm": 0.02,
+  "standingKneeDeg": 14,
+  "loopClosed": true,
+  "pass": false
+}

@@ -1,0 +1,22 @@
+{
+  "model": "pria-remaja.glb",
+  "strokeRateCpm": 42.9,
+  "speedMps": 1.39,
+  "waterYCm": 103.6,
+  "shoulderRollDeg": 42,
+  "breathTurnDeg": 75.7,
+  "maxArmIkMissCm": 1.69,
+  "wristDepthBelowWaterCm": 37.2,
+  "wristPeakAboveWaterCm": 9.2,
+  "elbowPeakAboveWaterCm": 18.1,
+  "kneeDeg": [
+    3,
+    21
+  ],
+  "elbowDeg": [
+    58,
+    142
+  ],
+  "loopClosed": true,
+  "pass": false
+}

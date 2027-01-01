@@ -1,15 +1,16 @@
 {
+  "model": "model.fbx",
   "durationS": 1.6,
   "anticipationS": 0.35,
   "flightDurationS": 0.42,
   "apexHangTimeS": 0.2,
-  "peakAirClearanceCm": 50.6,
+  "peakAirClearanceCm": 50.7,
   "standingKneeDeg": 15,
   "crouchMaxKneeDeg": 93,
   "landingMaxKneeDeg": 66,
   "maxSlipCmPerFrame": 0.002,
   "maxIkMissCm": 0.01,
-  "lowestMeshCm": -0.2,
+  "lowestMeshCm": -0.16,
   "loopClosed": true,
   "pass": true
 }

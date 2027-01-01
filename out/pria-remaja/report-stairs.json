@@ -1,0 +1,12 @@
+{
+  "model": "pria-remaja.glb",
+  "durationS": 8,
+  "stairSteps": 4,
+  "totalClimbCm": 65.5,
+  "maxSlipCmPerFrame": 0,
+  "maxIkMissCm": 0,
+  "lowestFloorMeshCm": -0.01,
+  "stopKneeDeg": 16,
+  "topLandingKneeDeg": 16,
+  "pass": true
+}
