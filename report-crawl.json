@@ -1,23 +1,23 @@
 {
   "model": "model.fbx",
-  "speedMps": 0.5,
-  "strideCm": 55.1,
+  "speedMps": 0.47,
+  "strideCm": 46.7,
   "maxHandSlipCmPerFrame": 0.001,
   "maxKneeSlipCmPerFrame": 0,
   "maxArmIkMissCm": 0.01,
   "maxKneeIkMissCm": 0.01,
-  "lowestMeshCm": 1.02,
+  "lowestMeshCm": 0.1,
   "kneeDeg": [
-    86,
-    125
+    91,
+    127
   ],
   "elbowDeg": [
-    39,
-    104
+    30,
+    103
   ],
   "hipHeightRangeCm": [
-    45,
-    48.3
+    42.9,
+    46.2
   ],
   "loopClosed": true,
   "pass": true

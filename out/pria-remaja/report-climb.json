@@ -2,19 +2,19 @@
   "model": "pria-remaja.glb",
   "climbSpeedMps": 0.43,
   "rungSpacingCm": 30,
-  "maxHandSlipCmPerFrame": 0.065,
+  "maxHandSlipCmPerFrame": 0,
   "maxFootSlipCmPerFrame": 0,
-  "maxArmIkMissCm": 2.11,
+  "maxArmIkMissCm": 0,
   "maxLegIkMissCm": 0,
-  "kneeClearanceFromLadderCm": 5.7,
+  "kneeClearanceFromLadderCm": 5.3,
   "kneeDeg": [
-    72,
-    148
+    59,
+    143
   ],
   "elbowDeg": [
-    13,
-    137
+    44,
+    138
   ],
   "loopClosed": true,
-  "pass": false
+  "pass": true
 }

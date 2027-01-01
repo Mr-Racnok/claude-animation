@@ -1,15 +1,18 @@
-// Sistem deteksi tabrakan UMUM berbasis vertex mesh ter-skinning (unit-independent: mendukung model cm maupun meter, FBX maupun GLB!):
+// Sistem deteksi tabrakan & kontak UMUM berbasis vertex mesh ter-skinning (unit-independent: mendukung model cm maupun meter, FBX maupun GLB!):
 // - Mendukung collider: plane, box (OBB), cylinder, capsule, dan mesh sembarang via three-mesh-bvh (MeshBVH)
 // - Mendukung collider statis, bergerak (keys: [{t, p, q}]), dan berulang/scrolling (scroll: {axis, speed, period})
 // - Memeriksa seluruh vertex unik hasil skinning di tiap frame & antar frame (sub-frame + swept segment anti-tunneling)
 // - Memeriksa self-collision badan sendiri: lengan <-> torso, kaki kiri <-> kaki kanan (berbasis MeshBVH.refit() cepat!)
-// - Memvalidasi kontak sah yang dideklarasikan per bagian tubuh & rentang waktu dengan batas tembus keras <= 0.5 cm
+// - Memvalidasi kontak sah yang dideklarasikan per bagian tubuh & rentang waktu:
+//     * Tembus (penetration) maksimal <= 0.5 cm
+//     * Melayang (floating gap) maksimal <= 0.5 cm selama rentang [t0, t1]
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 
 export const MAX_PENETRATION_CM = 0.5;   // batas keras tembus maksimum (cm), TIDAK BOLEH dinaikkan!
+export const MAX_GAP_CM = 0.5;           // batas keras jarak melayang kontak sah (cm), TIDAK BOLEH dinaikkan!
 export const UNDECLARED_EPS_CM = 0.05;   // toleransi numerik untuk kontak yang TIDAK dideklarasikan (cm)
-const CONTACT_TIME_PAD = 0.025;          // kelonggaran 1/2 frame di batas waktu deklarasi kontak
+const CONTACT_TIME_PAD = 0.025;          // kelonggaran 1/2 frame di batas waktu izin tembus (TIDAK berlaku untuk cek melayang)
 
 // Pemetaan nama tulang Mixamo -> bagian tubuh anatomis untuk deklarasi kontak & self-collision
 export function boneNameToPart(name) {
@@ -184,6 +187,13 @@ export function createSkinSampler(rig) {
     if (isLegTestVert[i] === 1) selfLegLIndices.push(i);
     else if (isLegTestVert[i] === 2) selfLegRIndices.push(i);
   }
+  // Indeks vertex per bagian tubuh untuk cek jarak menempel (anti-melayang) yang cepat
+  const partLists = {};
+  for (let i = 0; i < count; i++) (partLists[uPart[i]] ||= []).push(i);
+  const partVertIndices = Object.fromEntries(
+    Object.entries(partLists).map(([p, arr]) => [p, new Uint32Array(arr)])
+  );
+
   // Bangun 3 MeshBVH self-collision SEKALI lalu gunakan bvh.refit() in-place per frame (20x lebih cepat pada mesh 195k vert!)
   const selfBuf = new Float32Array(uRestWorld);
   const makePersistentSub = triArr => {
@@ -199,7 +209,7 @@ export function createSkinSampler(rig) {
   const rightLegSub = makePersistentSub(rightLegTris);
 
   return {
-    count, cm, unitToCm, parts: uPart, isArmTestVert, isLegTestVert, fastVertIndices,
+    count, cm, unitToCm, parts: uPart, partVertIndices, isArmTestVert, isLegTestVert, fastVertIndices,
     selfArmIndices: new Uint32Array(selfArmIndices),
     selfLegLIndices: new Uint32Array(selfLegLIndices),
     selfLegRIndices: new Uint32Array(selfLegRIndices),
@@ -282,6 +292,14 @@ export function updateColliderAtTime(c, t) {
     else if (c.scroll.axis === 'x') c._curPos.x += signedShift;
   }
   c._invQuat.copy(c._curQuat).invert();
+  const qx = c._invQuat.x, qy = c._invQuat.y, qz = c._invQuat.z, qw = c._invQuat.w;
+  const x2 = qx + qx, y2 = qy + qy, z2 = qz + qz;
+  const xx = qx * x2, xy = qx * y2, xz = qx * z2;
+  const yy = qy * y2, yz = qy * z2, zz = qz * z2;
+  const wx = qw * x2, wy = qw * y2, wz = qw * z2;
+  c._m00 = 1 - (yy + zz); c._m01 = xy - wz;       c._m02 = xz + wy;
+  c._m10 = xy + wz;       c._m11 = 1 - (xx + zz); c._m12 = yz - wx;
+  c._m20 = xz - wy;       c._m21 = yz + wx;       c._m22 = 1 - (xx + yy);
 
   c._aabb.makeEmpty();
   if (c.type === 'box') {
@@ -352,6 +370,58 @@ export function pointPenetration(c, x, y, z) {
     return _bvhTarget.distance;
   }
   return 0;
+}
+
+// Jarak luar (celah/melayang) titik dunia (x,y,z) ke permukaan collider dalam SATUAN MODEL (0 jika menempel/masuk, > 0 jika melayang)
+export function pointDistanceToCollider(c, x, y, z, maxDist = Infinity) {
+  if (c.type === 'plane') {
+    const sd = x * c._n.x + y * c._n.y + z * c._n.z - c._d;
+    return sd > 0 ? sd : 0;
+  }
+  if (maxDist < Infinity) {
+    const ab = c._aabb;
+    const ax = x < ab.min.x ? ab.min.x - x : (x > ab.max.x ? x - ab.max.x : 0);
+    const ay = y < ab.min.y ? ab.min.y - y : (y > ab.max.y ? y - ab.max.y : 0);
+    const az = z < ab.min.z ? ab.min.z - z : (z > ab.max.z ? z - ab.max.z : 0);
+    if (ax * ax + ay * ay + az * az >= maxDist * maxDist) return maxDist;
+  }
+  if (c.type === 'capsule') {
+    const ax = c._wa.x, ay = c._wa.y, az = c._wa.z;
+    const dx = c._wb.x - ax, dy = c._wb.y - ay, dz = c._wb.z - az;
+    const l2 = dx * dx + dy * dy + dz * dz || 1e-8;
+    const u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / l2));
+    const dist = Math.hypot(x - (ax + u * dx), y - (ay + u * dy), z - (az + u * dz));
+    return dist > c._r ? dist - c._r : 0;
+  }
+
+  const rx = x - c._curPos.x, ry = y - c._curPos.y, rz = z - c._curPos.z;
+  const lx = c._m00 * rx + c._m01 * ry + c._m02 * rz;
+  const ly = c._m10 * rx + c._m11 * ry + c._m12 * rz;
+  const lz = c._m20 * rx + c._m21 * ry + c._m22 * rz;
+
+  if (c.type === 'box') {
+    const ox = Math.max(0, Math.abs(lx) - c._hx);
+    const oy = Math.max(0, Math.abs(ly) - c._hy);
+    const oz = Math.max(0, Math.abs(lz) - c._hz);
+    return (ox === 0 && oy === 0 && oz === 0) ? 0 : Math.hypot(ox, oy, oz);
+  }
+  if (c.type === 'cylinder') {
+    const dr = Math.max(0, Math.hypot(lx, lz) - c._r);
+    const dy = Math.max(0, Math.abs(ly) - c._hh);
+    return (dr === 0 && dy === 0) ? 0 : Math.hypot(dr, dy);
+  }
+  if (c.type === 'mesh') {
+    _lp.set(lx, ly, lz);
+    if (c._localBox.containsPoint(_lp)) {
+      _ray.origin.copy(_lp);
+      _ray.direction.copy(_raySkewDir);
+      const hits = c._bvh.raycast(_ray, THREE.DoubleSide);
+      if ((hits.length & 1) === 1) return 0;
+    }
+    const hit = c._bvh.closestPointToPoint(_lp, _bvhTarget, 0, maxDist);
+    return hit ? hit.distance : maxDist;
+  }
+  return Infinity;
 }
 
 const _la = new THREE.Vector3(), _lb = new THREE.Vector3(), _segDir = new THREE.Vector3();
@@ -487,6 +557,7 @@ export function checkClipCollisions(rig, clip, opts = {}) {
   const colliderDefs = clip.colliders || [];
   const contacts = clip.contacts || [];
   const compiled = colliderDefs.map(compileCollider);
+  const colliderById = Object.fromEntries(compiled.map(c => [c.id, c]));
 
   const times = clip.tracks[0]?.keys?.map(k => k.t) || [0];
   const sampleTimes = [];
@@ -503,12 +574,33 @@ export function checkClipCollisions(rig, clip, opts = {}) {
   let curBuf = new Float32Array(sampler.count * 3);
   let altBuf = new Float32Array(sampler.count * 3);
 
-  let maxDeclaredPen = 0, maxUndeclaredPen = 0, maxSelfPen = 0, tunnelCount = 0;
-  let worstViolation = null;
+  let maxDeclaredPen = 0, maxUndeclaredPen = 0, maxSelfPen = 0, maxFloatingGap = 0, tunnelCount = 0, floatingViolations = 0;
+  let worstViolation = null, worstFloating = null;
   const issueMap = new Map();
   const perCollider = Object.fromEntries(compiled.map(c => [c.id, { maxDeclaredCm: 0, maxUndeclaredCm: 0, violations: 0 }]));
   const selfSummary = { leftArmTorsoCm: 0, rightArmTorsoCm: 0, legLegCm: 0 };
   const violationPointsByTime = new Map();
+
+  const contactStats = contacts.map((ct, idx) => {
+    const parts = Array.isArray(ct.parts) ? ct.parts : (ct.part ? [ct.part] : []);
+    const partLabel = parts.join('+');
+    const t0 = ct.t0 ?? 0;
+    const t1 = ct.t1 ?? clip.duration ?? 1e9;
+    return {
+      idx, parts, partLabel, collider: ct.collider, t0, t1,
+      maxGapCm: 0, worstT: t0, samples: 0, violations: 0,
+      missingCollider: !colliderById[ct.collider],
+    };
+  });
+  let missingContactColliderCount = 0;
+  for (const cs of contactStats) {
+    if (cs.missingCollider) {
+      missingContactColliderCount++;
+      issueMap.set(`MISSING_COLLIDER|${cs.partLabel}|${cs.collider}`, {
+        kind: 'MISSING_COLLIDER', part: cs.partLabel, collider: cs.collider, maxDepthCm: 999, t: +cs.t0.toFixed(3), count: 1,
+      });
+    }
+  }
 
   function recordViolation(t, x, y, z, depthCm, part, collider, kind) {
     if (!worstViolation || depthCm > worstViolation.depthCm) {
@@ -637,6 +729,49 @@ export function checkClipCollisions(rig, clip, opts = {}) {
       }
     }
 
+    // 4. Cek melayang (floating): setiap kontak yang dideklarasikan WAJIB benar-benar menempel (<= MAX_GAP_CM = 0.5 cm) selama [t0, t1]
+    for (const cs of contactStats) {
+      if (cs.missingCollider) continue;
+      if (t < cs.t0 - 1e-6 || t > cs.t1 + 1e-6) continue;
+      const col = colliderById[cs.collider];
+      cs.samples++;
+      let bestU = Infinity, bestVi = -1;
+      for (let pi = 0; pi < cs.parts.length; pi++) {
+        const idxs = sampler.partVertIndices[cs.parts[pi]];
+        if (!idxs) continue;
+        for (let k = 0; k < idxs.length; k++) {
+          const vi = idxs[k], p3 = vi * 3;
+          const d = pointDistanceToCollider(col, curBuf[p3], curBuf[p3 + 1], curBuf[p3 + 2], bestU);
+          if (d < bestU) {
+            bestU = d;
+            bestVi = vi;
+            if (bestU === 0) break;
+          }
+        }
+        if (bestU === 0) break;
+      }
+      const gapCm = bestVi >= 0 ? bestU * unitToCm : 999;
+      if (gapCm > cs.maxGapCm) {
+        cs.maxGapCm = gapCm;
+        cs.worstT = t;
+      }
+      if (gapCm > maxFloatingGap) maxFloatingGap = gapCm;
+      if (gapCm > MAX_GAP_CM) {
+        cs.violations++;
+        floatingViolations++;
+        const vx = bestVi >= 0 ? curBuf[bestVi * 3] : 0;
+        const vy = bestVi >= 0 ? curBuf[bestVi * 3 + 1] : 0;
+        const vz = bestVi >= 0 ? curBuf[bestVi * 3 + 2] : 0;
+        if (!worstFloating || gapCm > worstFloating.gapCm) {
+          worstFloating = {
+            t: +t.toFixed(3), part: cs.partLabel, collider: cs.collider,
+            gapCm: +gapCm.toFixed(2), pt: [+vx.toFixed(ptDec), +vy.toFixed(ptDec), +vz.toFixed(ptDec)],
+          };
+        }
+        recordViolation(t, vx, vy, vz, gapCm, cs.partLabel, cs.collider, 'FLOATING_CONTACT');
+      }
+    }
+
     const tmp = prevBuf || altBuf;
     prevBuf = curBuf;
     curBuf = tmp;
@@ -649,6 +784,8 @@ export function checkClipCollisions(rig, clip, opts = {}) {
     maxDeclaredPen <= MAX_PENETRATION_CM &&
     maxUndeclaredPen <= UNDECLARED_EPS_CM &&
     maxSelfPen <= MAX_PENETRATION_CM &&
+    maxFloatingGap <= MAX_GAP_CM &&
+    missingContactColliderCount === 0 &&
     tunnelCount === 0;
 
   const issues = [...issueMap.values()].sort((a, b) => b.maxDepthCm - a.maxDepthCm);
@@ -659,9 +796,22 @@ export function checkClipCollisions(rig, clip, opts = {}) {
     maxDeclaredPenCm: +maxDeclaredPen.toFixed(2),
     maxUndeclaredPenCm: +maxUndeclaredPen.toFixed(2),
     maxSelfPenCm: +maxSelfPen.toFixed(2),
+    maxFloatingGapCm: +maxFloatingGap.toFixed(2),
+    floatingViolations,
     tunnelCount,
     worstViolation,
+    worstFloating,
     issues,
+    perContact: contactStats.map(cs => ({
+      part: cs.partLabel,
+      collider: cs.collider,
+      t0: cs.t0,
+      t1: cs.t1,
+      maxGapCm: +cs.maxGapCm.toFixed(2),
+      worstT: +cs.worstT.toFixed(3),
+      samples: cs.samples,
+      violations: cs.violations,
+    })),
     perCollider: Object.fromEntries(Object.entries(perCollider).map(([id, v]) => [id, {
       maxDeclaredCm: +v.maxDeclaredCm.toFixed(2),
       maxUndeclaredCm: +v.maxUndeclaredCm.toFixed(2),

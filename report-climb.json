@@ -4,16 +4,16 @@
   "rungSpacingCm": 32,
   "maxHandSlipCmPerFrame": 0,
   "maxFootSlipCmPerFrame": 0.001,
-  "maxArmIkMissCm": 0.72,
+  "maxArmIkMissCm": 0.44,
   "maxLegIkMissCm": 0.01,
-  "kneeClearanceFromLadderCm": 6.6,
+  "kneeClearanceFromLadderCm": 6.5,
   "kneeDeg": [
-    10,
-    120
+    15,
+    117
   ],
   "elbowDeg": [
     13,
-    117
+    119
   ],
   "loopClosed": true,
   "pass": true

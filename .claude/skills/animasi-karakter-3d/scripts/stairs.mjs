@@ -38,27 +38,32 @@ const stepPos = (side, stepIdx) => V(
   STAIR_Z0 + (stepIdx - 1) * TREAD + (stepIdx === STAIR_COUNT ? m.heelBack + 8.2 * ls : ANKLE_ON_TREAD)
 );
 
+// Selaraskan seluruh waktu angkat & pijak langkah ke keyframe 30fps eksak (kelipatan 1/30 dtk) agar transisi tidak jatuh di tengah sub-frame!
+const qf = t => +(Math.round(t * FPS) / FPS).toFixed(4);
 const STEPS = [
-  ['right', 0.25, 0.68, V(-72 * ls, 0,  WALK_Z), 90],
-  ['left',  0.76, 1.18, V(-28 * ls, 0, -WALK_Z), 90],
-  ['right', 1.28, 1.70, V(-14 * ls, 0,   6.0 * ls), 45],
-  ['left',  1.80, 2.22, V( 11 * ls, 0,  -8.0 * ls), 15],
-  ['right', 2.32, 2.72, V(-STEP_X,  0,  -4.0 * ls),  0],
-  ['left',  2.78, 3.08, V( STEP_X,  0,  -4.0 * ls),  0],
-  ['right', 3.70, 4.28, stepPos('right', 1), 0],
-  ['left',  4.42, 5.00, stepPos('left',  2), 0],
-  ['right', 5.14, 5.72, stepPos('right', 3), 0],
-  ['left',  5.86, 6.44, stepPos('left',  4), 0],
-  ['right', 6.58, 7.16, stepPos('right', 4), 0],
+  ['right', qf(0.25), qf(0.68), V(-72 * ls, 0,  WALK_Z), 90, 'floor'],
+  ['left',  qf(0.76), qf(1.18), V(-28 * ls, 0, -WALK_Z), 90, 'floor'],
+  ['right', qf(1.28), qf(1.70), V(-14 * ls, 0,   6.0 * ls), 45, 'floor'],
+  ['left',  qf(1.80), qf(2.22), V( 11 * ls, 0,  -8.0 * ls), 15, 'floor'],
+  ['right', qf(2.32), qf(2.72), V(-STEP_X,  0,  -4.0 * ls),  0, 'floor'],
+  ['left',  qf(2.78), qf(3.08), V( STEP_X,  0,  -4.0 * ls),  0, 'floor'],
+  ['right', qf(3.70), qf(4.28), stepPos('right', 1), 0, 'step_1'],
+  ['left',  qf(4.42), qf(5.00), stepPos('left',  2), 0, 'step_2'],
+  ['right', qf(5.14), qf(5.72), stepPos('right', 3), 0, 'step_3'],
+  ['left',  qf(5.86), qf(6.44), stepPos('left',  4), 0, 'step_4'],
+  ['right', qf(6.58), qf(7.16), stepPos('right', 4), 0, 'step_4'],
 ];
 const start = {
   left:  { p: V(-115 * ls, 0, -WALK_Z), a: 90 },
   right: { p: V(-115 * ls, 0,  WALK_Z), a: 90 },
 };
+const footClearY = rig.makeFootClearLUT(-35, 25, 5);
 
 function roll(base, a, pitch, pivot) {
   const q = qAxis(Y, a), o = pivot.clone().negate().applyAxisAngle(X, rad(-pitch));
-  return base.clone().add(V(0, ankleY, 0)).add(pivot.clone().add(o).applyQuaternion(q));
+  const pos = base.clone().add(V(0, ankleY, 0)).add(pivot.clone().add(o).applyQuaternion(q));
+  pos.y = base.y + footClearY(pitch) + 0.10 * cm;
+  return pos;
 }
 
 function footAt(side, t) {
@@ -70,11 +75,11 @@ function footAt(side, t) {
     const up = isStairUp ? -8 : -28 * amp;
     const down = isStairUp ? 0 : 16 * amp;
     if (t < t0 - 0.12) break;
-    if (t < t0) {
+    if (t <= t0 + 1e-6) {
       const pitch = up * smooth((t - t0 + 0.12) / 0.12);
       return { pos: roll(prev.p, prev.a, pitch, BALL), a: prev.a, pitch, plant: 'ball', ground: prev.p, swing: false, u: 0 };
     }
-    if (t < t1) {
+    if (t < t1 - 1e-6) {
       const u = clamp((t - t0) / (t1 - t0), 0, 1), a2 = lerp(prev.a, a, smooth(u));
       const p0 = roll(prev.p, prev.a, up, BALL), p1 = roll(p, a, down, isStairUp ? BALL : HEEL);
       let pos;
@@ -97,7 +102,7 @@ function footAt(side, t) {
     }
     prev = { p, a };
   }
-  return { pos: prev.p.clone().add(V(0, ankleY, 0)), a: prev.a, pitch: 0, plant: 'ball', ground: prev.p, swing: false, u: 0 };
+  return { pos: prev.p.clone().add(V(0, footClearY(0) + 0.10 * cm, 0)), a: prev.a, pitch: 0, plant: 'ball', ground: prev.p, swing: false, u: 0 };
 }
 
 let body = [], heading = [];
@@ -210,15 +215,19 @@ for (let s = 0; s < STAIR_COUNT; s++) {
     size: [+STAIR_W.toFixed(pDec), +h.toFixed(pDec), +depth.toFixed(pDec)], color: '#9b958a',
   });
 }
-const contacts = [
-  { part: 'leftFoot', collider: 'floor', t0: 0, t1: 4.55 },
-  { part: 'rightFoot', collider: 'floor', t0: 0, t1: 3.85 },
-  { part: 'rightFoot', collider: 'step_1', t0: 4.20, t1: 5.25 },
-  { part: 'leftFoot', collider: 'step_2', t0: 4.92, t1: 5.95 },
-  { part: 'rightFoot', collider: 'step_3', t0: 5.64, t1: 6.68 },
-  { part: 'leftFoot', collider: 'step_4', t0: 6.36, t1: DUR },
-  { part: 'rightFoot', collider: 'step_4', t0: 7.08, t1: DUR },
-];
+// Bangun deklarasi kontak kaki persis pada rentang pijakan lantai & tiap anak tangga (tanpa tumpang tindih fase ayun!)
+const contacts = [];
+for (const side of ['left', 'right']) {
+  const part = side + 'Foot';
+  let curCol = 'floor', curT = 0;
+  for (const [s, t0, t1, , , targetCol] of STEPS) {
+    if (s !== side) continue;
+    if (t0 > curT + 1e-4) contacts.push({ part, collider: curCol, t0: +curT.toFixed(4), t1: +t0.toFixed(4) });
+    curCol = targetCol;
+    curT = t1;
+  }
+  if (DUR > curT + 1e-4) contacts.push({ part, collider: curCol, t0: +curT.toFixed(4), t1: DUR });
+}
 rec.save(cli.clipPath('stairs'), {
   name: 'stairs', duration: DUR, loop: false,
   params: { speedCmPerS: 0, stairCount: STAIR_COUNT, riseCm: +(RISE * uCm).toFixed(1), treadCm: +(TREAD * uCm).toFixed(1) },

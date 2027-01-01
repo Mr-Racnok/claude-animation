@@ -1,9 +1,9 @@
 {
   "model": "model.fbx",
-  "maxSlipCmPerFrame": 0,
-  "maxIkMissCm": 0.1,
-  "lowestMeshCm": 0.13,
-  "standingKneeDeg": 20,
-  "meanWalkHipDropCm": 3.2,
+  "maxSlipCmPerFrame": 0.24,
+  "maxIkMissCm": 0.11,
+  "lowestMeshCm": 0.07,
+  "standingKneeDeg": 17,
+  "meanWalkHipDropCm": 3.1,
   "pass": true
 }

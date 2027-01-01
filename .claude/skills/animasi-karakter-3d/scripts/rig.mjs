@@ -543,10 +543,115 @@ export async function loadRig(path = 'model.fbx', opts = {}) {
     return tris;
   }
 
+  // Ukur tinggi eksak mata kaki (ankle) di atas titik kulit terbawah telapak pada sudut pitch tertentu (super cepat: hanya skin vertex kaki!)
+  const leftFootVertIndices = [];
+  for (let siIdx = 0; siIdx < skinCaches.length; siIdx++) {
+    const sc = skinCaches[siIdx], si = sc.skinIdx, sw = sc.skinW, bones = sc.mesh.skeleton.bones;
+    for (let i = 0; i < sc.count; i++) {
+      let domB = 0, bestW = -1;
+      for (let j = 0; j < 4; j++) if (sw[i * 4 + j] > bestW) { bestW = sw[i * 4 + j]; domB = si[i * 4 + j]; }
+      if (/Left(Foot|Toe)/.test(bones[domB]?.name || '')) leftFootVertIndices.push([siIdx, i]);
+    }
+  }
+  function measureFootClearY(pitchDeg, keepToesFlat = true) {
+    reset();
+    setWorld('leftFoot', qAxis(V(1, 0, 0), -pitchDeg).multiply(rest.leftFoot.wq));
+    if (keepToesFlat && pitchDeg < 0) {
+      obj.updateMatrixWorld(true);
+      setWorld('leftToes', rest.leftToes.wq);
+    }
+    obj.updateMatrixWorld(true);
+    for (const sc of skinCaches) {
+      const msh = sc.mesh;
+      msh.skeleton.update();
+      const mw = msh.matrixWorld, bMats = msh.skeleton.boneMatrices, nb = msh.skeleton.bones.length;
+      for (let bi = 0; bi < nb; bi++) {
+        _m1.fromArray(bMats, bi * 16);
+        _m2.copy(mw).multiply(msh.bindMatrixInverse).multiply(_m1).multiply(msh.bindMatrix);
+        sc.boneMats.set(_m2.elements, bi * 16);
+      }
+    }
+    let lo = 1e9;
+    for (let kIdx = 0; kIdx < leftFootVertIndices.length; kIdx++) {
+      const [siIdx, vi] = leftFootVertIndices[kIdx];
+      const sc = skinCaches[siIdx], bp = sc.basePos, si = sc.skinIdx, sw = sc.skinW, bm = sc.boneMats;
+      const p3 = vi * 3, p4 = vi * 4;
+      const vx = bp[p3], vy = bp[p3 + 1], vz = bp[p3 + 2];
+      let ry = 0;
+      for (let j = 0; j < 4; j++) {
+        const w = sw[p4 + j];
+        if (w === 0) continue;
+        const off = si[p4 + j] * 16;
+        ry += w * (bm[off + 1] * vx + bm[off + 5] * vy + bm[off + 9] * vz + bm[off + 13]);
+      }
+      if (ry < lo) lo = ry;
+    }
+    const drop = wp('leftFoot').y - lo;
+    reset();
+    return drop;
+  }
+  function makeFootClearLUT(minPitch = -50, maxPitch = 25, step = 5, keepToesFlat = true) {
+    const vals = [];
+    for (let p = minPitch; p <= maxPitch; p += step) vals.push(measureFootClearY(p, keepToesFlat));
+    return pitch => {
+      const f = clamp((pitch - minPitch) / step, 0, vals.length - 1);
+      const i0 = Math.floor(f), i1 = Math.min(i0 + 1, vals.length - 1);
+      return lerp(vals[i0], vals[i1], f - i0);
+    };
+  }
+
+  // Cepat: kembalikan posisi dunia vertex kulit yang tulang dominannya cocok dengan regex (hanya skin subset vertex tsb!)
+  const partCache = new Map();
+  function samplePartVerts(boneNameRegex) {
+    const key = String(boneNameRegex);
+    let idxList = partCache.get(key);
+    if (!idxList) {
+      idxList = [];
+      for (let siIdx = 0; siIdx < skinCaches.length; siIdx++) {
+        const sc = skinCaches[siIdx], si = sc.skinIdx, sw = sc.skinW, bones = sc.mesh.skeleton.bones;
+        for (let i = 0; i < sc.count; i++) {
+          let domB = 0, bestW = -1;
+          for (let j = 0; j < 4; j++) if (sw[i * 4 + j] > bestW) { bestW = sw[i * 4 + j]; domB = si[i * 4 + j]; }
+          if (boneNameRegex.test(bones[domB]?.name || '')) idxList.push([siIdx, i]);
+        }
+      }
+      partCache.set(key, idxList);
+    }
+    obj.updateMatrixWorld(true);
+    for (const sc of skinCaches) {
+      const msh = sc.mesh;
+      msh.skeleton.update();
+      const mw = msh.matrixWorld, bMats = msh.skeleton.boneMatrices, nb = msh.skeleton.bones.length;
+      for (let bi = 0; bi < nb; bi++) {
+        _m1.fromArray(bMats, bi * 16);
+        _m2.copy(mw).multiply(msh.bindMatrixInverse).multiply(_m1).multiply(msh.bindMatrix);
+        sc.boneMats.set(_m2.elements, bi * 16);
+      }
+    }
+    const out = new Float32Array(idxList.length * 3);
+    for (let kIdx = 0; kIdx < idxList.length; kIdx++) {
+      const [siIdx, vi] = idxList[kIdx];
+      const sc = skinCaches[siIdx], bp = sc.basePos, si = sc.skinIdx, sw = sc.skinW, bm = sc.boneMats;
+      const p3 = vi * 3, p4 = vi * 4;
+      const vx = bp[p3], vy = bp[p3 + 1], vz = bp[p3 + 2];
+      let rx = 0, ry = 0, rz = 0;
+      for (let j = 0; j < 4; j++) {
+        const w = sw[p4 + j];
+        if (w === 0) continue;
+        const off = si[p4 + j] * 16;
+        rx += w * (bm[off] * vx + bm[off + 4] * vy + bm[off + 8] * vz + bm[off + 12]);
+        ry += w * (bm[off + 1] * vx + bm[off + 5] * vy + bm[off + 9] * vz + bm[off + 13]);
+        rz += w * (bm[off + 2] * vx + bm[off + 6] * vy + bm[off + 10] * vz + bm[off + 14]);
+      }
+      out[kIdx * 3] = rx; out[kIdx * 3 + 1] = ry; out[kIdx * 3 + 2] = rz;
+    }
+    return out;
+  }
+
   return {
     obj, B, rest, reset, setWorld, turn, aim, leg,
     setClavicle, setArmDirs, bendWrist, setHandPose, setHandBlend, clampToLimits,
-    wp, wq, mesh, meshFlat, minMeshY,
+    wp, wq, mesh, meshFlat, minMeshY, measureFootClearY, makeFootClearLUT, samplePartVerts,
     L1, L2, legLen, UA_LEN, FA_LEN, armLen, height, cm, unitToCm, k, legScale, armScale, m,
     modelPath: path, boneMapPath, rigLimitsPath, boneMap: boneMapData, rigLimits: rigLimitsData,
   };

@@ -12,16 +12,28 @@ const armS = m.armScale * cm;
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 const mod = x => ((x % 1) + 1) % 1;
 
-const FPS = 60, N = 66, T = N / FPS;
-const KNEE_STANCE = 0.56, HAND_STANCE = 0.62;
-const KNEE_TRAVEL = Math.min(0.724 * L1, 0.63 * m.armLen); // serasi dengan panjang paha & lengan aktual!
+// N = 60 (T = 1.00s) agar semua transisi tumpuan tangan (37/60) & lutut (34/60) jatuh tepat di keyframe 60fps!
+const FPS = 60, N = 60, T = N / FPS;
+const KNEE_STANCE_F = 34, HAND_STANCE_F = 37;
+const KNEE_STANCE = KNEE_STANCE_F / N, HAND_STANCE = HAND_STANCE_F / N;
+const KNEE_TRAVEL = Math.min(0.724 * L1, 0.54 * m.armLen); // serasi dengan panjang paha & lengan aktual agar siku tidak jatuh saat merangkak!
 const SPEED = KNEE_TRAVEL / (T * KNEE_STANCE);
 const HAND_TRAVEL = SPEED * T * HAND_STANCE;
 
-// Kompensasi otomatis sudut spine pose rest agar punggung selalu datar horizontal di atas lantai!
-const BODY_PITCH = 92.0 - m.spineRestTiltDeg;
-const KNEE_GROUND_Y = Math.max(m.kneeThick - 0.8 * cm, 5.8 * cm);
-const WRIST_GROUND_Y = Math.max(m.palmThick + 0.3 * cm, 5.2 * cm);
+// Kompensasi otomatis sudut spine pose rest agar bahu selalu dalam jangkauan lengan (termasuk model dengan lengan relatif pendek terhadap paha!)
+let BODY_PITCH = 92.0 - m.spineRestTiltDeg;
+let KNEE_GROUND_Y = Math.max(m.kneeThick - 0.8 * cm, 4.5 * cm);
+let WRIST_GROUND_Y = Math.max(m.palmThick + 0.3 * cm, 3.0 * cm);
+// Kurva koreksi tinggi tumpuan sepanjang fase stance (mengompensasi perputaran tempurung lutut & telapak saat tubuh maju!)
+let kneeGroundLut = [0, 0, 0, 0, 0];
+let wristGroundLut = [0, 0, 0, 0, 0];
+function evalLut(lut, frac) {
+  const f = clamp(frac, 0, 1) * (lut.length - 1);
+  const i0 = Math.floor(f), i1 = Math.min(i0 + 1, lut.length - 1);
+  return lerp(lut[i0], lut[i1], f - i0);
+}
+const kneeGroundAt = q => KNEE_GROUND_Y + evalLut(kneeGroundLut, q / KNEE_STANCE);
+const wristGroundAt = q => WRIST_GROUND_Y + evalLut(wristGroundLut, q / HAND_STANCE);
 
 const KNEE_FRONT = KNEE_TRAVEL * 0.5;
 const HAND_FRONT = HAND_TRAVEL * 0.54;
@@ -33,15 +45,16 @@ const ARM_MAX = (UA_LEN + FA_LEN) * 0.994;
 const Q_FLAT_HAND = new THREE.Quaternion().setFromRotationMatrix(
   new THREE.Matrix4().makeBasis(X.clone(), Z.clone(), Y.clone().negate())
 );
-const LIMB_OFF = { leftHand: 0.00, rightKnee: 0.95, rightHand: 0.50, leftKnee: 0.45 };
+const LIMB_OFF = { leftHand: 0, rightKnee: 57 / 60, rightHand: 30 / 60, leftKnee: 27 / 60 };
 
-function limbTraj(q, stanceFrac, frontZ, groundY, liftH) {
-  if (q < stanceFrac) return { z: frontZ - SPEED * T * q, y: groundY, stance: true, u: 0 };
+function limbTraj(q, stanceFrac, frontZ, groundYFn, liftH) {
+  const gAt = typeof groundYFn === 'function' ? groundYFn : () => groundYFn;
+  if (q <= stanceFrac + 1e-6) return { z: frontZ - SPEED * T * q, y: gAt(q), stance: true, u: 0 };
   const u = (q - stanceFrac) / (1 - stanceFrac);
   const z0 = frontZ - SPEED * T * stanceFrac, z1 = frontZ;
-  const mSlope = -SPEED * T * (1 - stanceFrac), u2 = u * u, u3 = u2 * u;
-  const z = (2 * u3 - 3 * u2 + 1) * z0 + (u3 - 2 * u2 + u) * mSlope + (-2 * u3 + 3 * u2) * z1 + (u3 - u2) * mSlope;
-  return { z, y: groundY + liftH * Math.sin(Math.PI * u) ** 1.4, stance: false, u };
+  const uS = smooth(u);
+  const z = lerp(z0, z1, uS);
+  return { z, y: lerp(gAt(stanceFrac), gAt(0), uS) + liftH * Math.sin(Math.PI * u) ** 0.75, stance: false, u };
 }
 
 const MIN_L1_SQ = (0.08 * L1) ** 2, MIN_L2_SQ = (0.08 * L2) ** 2;
@@ -85,9 +98,19 @@ function solveCrawlLeg(side, sx, kneeTarget, tr) {
   const h = wp(U);
   let targetPos = kneeTarget.clone();
   if (!tr.stance) {
-    const dx = targetPos.x - h.x, dz = targetPos.z - h.z;
-    const sphereY = h.y - Math.sqrt(Math.max(L1 * L1 - dx * dx - dz * dz, MIN_L1_SQ));
-    targetPos.y = Math.max(sphereY, targetPos.y);
+    // Abduksi ringan lutut saat ayun + proyeksi akurat ke bola radius L1 agar lutut selalu terangkat di atas lantai saat melintas di bawah pinggul!
+    const swingLift = Math.sin(Math.PI * tr.u) ** 0.65;
+    targetPos.x += sx * 9.0 * cm * swingLift;
+    const minY = Math.max(targetPos.y, kneeGroundAt(0) + 4.0 * cm * swingLift);
+    const dy = clamp(h.y - minY, 0.1 * L1, L1 * 0.96);
+    const reqHoriz = Math.sqrt(Math.max(L1 * L1 - dy * dy, 0));
+    const curDx = targetPos.x - h.x, curDz = targetPos.z - h.z;
+    const curH = Math.hypot(curDx, curDz);
+    if (curH < reqHoriz) {
+      const extraX = Math.sqrt(Math.max(reqHoriz * reqHoriz - curDz * curDz, 0));
+      targetPos.x = h.x + sx * Math.max(Math.abs(curDx), extraX);
+    }
+    targetPos.y = h.y - dy;
     targetPos = h.clone().add(targetPos.sub(h).normalize().multiplyScalar(L1));
   }
   const uDir = targetPos.clone().sub(h).normalize();
@@ -135,57 +158,121 @@ function setTorso(p, hipY, hipRollExtra = 0) {
 
   for (const [side, key] of [['left', 'leftHand'], ['right', 'rightHand']]) {
     const q = mod(p + LIMB_OFF[key]);
-    const tr = limbTraj(q, HAND_STANCE, HAND_FRONT, WRIST_GROUND_Y, HAND_LIFT);
+    const tr = limbTraj(q, HAND_STANCE, HAND_FRONT, wristGroundAt, HAND_LIFT);
     const reachNorm = clamp(tr.z / Math.max(HAND_FRONT, 1e-4), -1, 1);
     setClavicle(side, 2.0 + 4.0 * reachNorm + (tr.stance ? 0 : 4.5 * Math.sin(Math.PI * tr.u)), 6.0 * reachNorm);
   }
   rig.obj.updateMatrixWorld(true);
 }
 
-const hipState = [];
-for (let i = 0; i < N; i++) {
-  const p = i / N;
-  const trL = limbTraj(mod(p + LIMB_OFF.leftKnee), KNEE_STANCE, KNEE_FRONT, KNEE_GROUND_Y, 0.19 * L1);
-  const trR = limbTraj(mod(p + LIMB_OFF.rightKnee), KNEE_STANCE, KNEE_FRONT, KNEE_GROUND_Y, 0.19 * L1);
-  const ktL = V(KNEE_X, trL.y, trL.z), ktR = V(-KNEE_X, trR.y, trR.z);
-  let y = L1 + KNEE_GROUND_Y, rollDeg = 0;
-  for (let it = 0; it < 5; it++) {
-    setTorso(p, y, rollDeg);
-    const hL = wp('leftUpperLeg'), hR = wp('rightUpperLeg');
-    const errL = requiredHipSocketY(ktL.x - hL.x, ktL.z - hL.z, ktL.y) - hL.y;
-    const errR = requiredHipSocketY(ktR.x - hR.x, ktR.z - hR.z, ktR.y) - hR.y;
-    if (trL.stance && trR.stance) { y += (errL + errR) * 0.5; rollDeg += deg(Math.atan2(errL - errR, 2 * HIP_HALF_W)); }
-    else if (trL.stance) { rollDeg = lerp(rollDeg, -3.0 * Math.sin(Math.PI * trR.u), 0.7); setTorso(p, y, rollDeg); const hL2 = wp('leftUpperLeg'); y += requiredHipSocketY(ktL.x - hL2.x, ktL.z - hL2.z, ktL.y) - hL2.y; }
-    else if (trR.stance) { rollDeg = lerp(rollDeg, 3.0 * Math.sin(Math.PI * trL.u), 0.7); setTorso(p, y, rollDeg); const hR2 = wp('rightUpperLeg'); y += requiredHipSocketY(ktR.x - hR2.x, ktR.z - hR2.z, ktR.y) - hR2.y; }
-  }
-  hipState.push({ y, rollDeg });
-}
-for (let pass = 0; pass < 2; pass++) {
-  const prev = hipState.map(s => ({ ...s }));
+function buildHipState() {
+  const arr = [];
   for (let i = 0; i < N; i++) {
-    const a = prev[(i + N - 1) % N], b = prev[i], c = prev[(i + 1) % N];
-    hipState[i].rollDeg = (a.rollDeg + 2 * b.rollDeg + c.rollDeg) / 4;
-    hipState[i].y = (a.y + 2 * b.y + c.y) / 4;
+    const p = i / N;
+    const trL = limbTraj(mod(p + LIMB_OFF.leftKnee), KNEE_STANCE, KNEE_FRONT, kneeGroundAt, 0.19 * L1);
+    const trR = limbTraj(mod(p + LIMB_OFF.rightKnee), KNEE_STANCE, KNEE_FRONT, kneeGroundAt, 0.19 * L1);
+    const ktL = V(KNEE_X, trL.y, trL.z), ktR = V(-KNEE_X, trR.y, trR.z);
+    let y = L1 + KNEE_GROUND_Y, rollDeg = 0;
+    for (let it = 0; it < 5; it++) {
+      setTorso(p, y, rollDeg);
+      const hL = wp('leftUpperLeg'), hR = wp('rightUpperLeg');
+      const errL = requiredHipSocketY(ktL.x - hL.x, ktL.z - hL.z, ktL.y) - hL.y;
+      const errR = requiredHipSocketY(ktR.x - hR.x, ktR.z - hR.z, ktR.y) - hR.y;
+      if (trL.stance && trR.stance) { y += (errL + errR) * 0.5; rollDeg += deg(Math.atan2(errL - errR, 2 * HIP_HALF_W)); }
+      else if (trL.stance) { rollDeg = lerp(rollDeg, -7.5 * Math.sin(Math.PI * trR.u), 0.7); setTorso(p, y, rollDeg); const hL2 = wp('leftUpperLeg'); y += requiredHipSocketY(ktL.x - hL2.x, ktL.z - hL2.z, ktL.y) - hL2.y; }
+      else if (trR.stance) { rollDeg = lerp(rollDeg, 7.5 * Math.sin(Math.PI * trL.u), 0.7); setTorso(p, y, rollDeg); const hR2 = wp('rightUpperLeg'); y += requiredHipSocketY(ktR.x - hR2.x, ktR.z - hR2.z, ktR.y) - hR2.y; }
+    }
+    arr.push({ y, rollDeg });
   }
-}
-for (let i = 0; i < N; i++) {
-  const p = i / N;
-  const trL = limbTraj(mod(p + LIMB_OFF.leftKnee), KNEE_STANCE, KNEE_FRONT, KNEE_GROUND_Y, 0.19 * L1);
-  const trR = limbTraj(mod(p + LIMB_OFF.rightKnee), KNEE_STANCE, KNEE_FRONT, KNEE_GROUND_Y, 0.19 * L1);
-  const ktL = V(KNEE_X, trL.y, trL.z), ktR = V(-KNEE_X, trR.y, trR.z);
-  for (let it = 0; it < 4; it++) {
-    setTorso(p, hipState[i].y, hipState[i].rollDeg);
-    const hL = wp('leftUpperLeg'), hR = wp('rightUpperLeg');
-    const errL = requiredHipSocketY(ktL.x - hL.x, ktL.z - hL.z, ktL.y) - hL.y;
-    const errR = requiredHipSocketY(ktR.x - hR.x, ktR.z - hR.z, ktR.y) - hR.y;
-    if (trL.stance && trR.stance) { hipState[i].y += (errL + errR) * 0.5; hipState[i].rollDeg += deg(Math.atan2(errL - errR, 2 * HIP_HALF_W)); }
-    else if (trL.stance) hipState[i].y += errL;
-    else if (trR.stance) hipState[i].y += errR;
+  for (let pass = 0; pass < 2; pass++) {
+    const prev = arr.map(s => ({ ...s }));
+    for (let i = 0; i < N; i++) {
+      const a = prev[(i + N - 1) % N], b = prev[i], c = prev[(i + 1) % N];
+      arr[i].rollDeg = (a.rollDeg + 2 * b.rollDeg + c.rollDeg) / 4;
+      arr[i].y = (a.y + 2 * b.y + c.y) / 4;
+    }
   }
+  for (let i = 0; i < N; i++) {
+    const p = i / N;
+    const trL = limbTraj(mod(p + LIMB_OFF.leftKnee), KNEE_STANCE, KNEE_FRONT, kneeGroundAt, 0.19 * L1);
+    const trR = limbTraj(mod(p + LIMB_OFF.rightKnee), KNEE_STANCE, KNEE_FRONT, kneeGroundAt, 0.19 * L1);
+    const ktL = V(KNEE_X, trL.y, trL.z), ktR = V(-KNEE_X, trR.y, trR.z);
+    for (let it = 0; it < 4; it++) {
+      setTorso(p, arr[i].y, arr[i].rollDeg);
+      const hL = wp('leftUpperLeg'), hR = wp('rightUpperLeg');
+      const errL = requiredHipSocketY(ktL.x - hL.x, ktL.z - hL.z, ktL.y) - hL.y;
+      const errR = requiredHipSocketY(ktR.x - hR.x, ktR.z - hR.z, ktR.y) - hR.y;
+      if (trL.stance && trR.stance) { arr[i].y += (errL + errR) * 0.5; arr[i].rollDeg += deg(Math.atan2(errL - errR, 2 * HIP_HALF_W)); }
+      else if (trL.stance) arr[i].y += errL;
+      else if (trR.stance) arr[i].y += errR;
+    }
+  }
+  return arr;
 }
 
+// Kalibrasi mandiri sudut bahu + tinggi lutut & telapak tangan per fase stance langsung dari kulit ter-skinning (<= 0.15 cm celah, 0 tembus!)
+const minYOf = regex => {
+  const pts = rig.samplePartVerts(regex);
+  let lo = 1e9;
+  for (let kIdx = 1; kIdx < pts.length; kIdx += 3) if (pts[kIdx] < lo) lo = pts[kIdx];
+  return lo;
+};
+let hipState = buildHipState();
 setTorso(0, hipState[0].y, hipState[0].rollDeg);
-const SHOULDER_REF_Z = (wp('leftUpperArm').z + wp('rightUpperArm').z) * 0.5;
+let SHOULDER_REF_Z = (wp('leftUpperArm').z + wp('rightUpperArm').z) * 0.5;
+
+// 1. Selaraskan sudut dada (BODY_PITCH) agar tinggi bahu berada di kisaran ideal (~0.88*ARM_MAX) sehingga lengan tidak kepanjangan (siku jatuh) maupun kurang panjang!
+for (let it = 0; it < 6; it++) {
+  let maxArmExcess = 0, minShY = 1e9;
+  for (let i = 0; i < N; i += 4) {
+    const p = i / N, st = hipState[i];
+    setTorso(p, st.y, st.rollDeg);
+    const shY = wp('leftUpperArm').y;
+    if (shY < minShY) minShY = shY;
+    const q = mod(p + LIMB_OFF.leftHand);
+    if (q > HAND_STANCE + 1e-6) continue;
+    const tr = limbTraj(q, HAND_STANCE, HAND_FRONT, wristGroundAt, HAND_LIFT);
+    const dist = wp('leftUpperArm').distanceTo(V(HAND_X, tr.y, SHOULDER_REF_Z + tr.z));
+    maxArmExcess = Math.max(maxArmExcess, dist - ARM_MAX * 0.985);
+  }
+  const targetShY = WRIST_GROUND_Y + 0.87 * ARM_MAX;
+  if (maxArmExcess > 0) {
+    BODY_PITCH += clamp(deg(maxArmExcess / (0.34 * rig.height)) + 0.6, 0.8, 5.0);
+  } else if (minShY < targetShY - 2.0 * cm) {
+    BODY_PITCH -= clamp(deg((targetShY - minShY) / (0.34 * rig.height)), 1.0, 6.0);
+  } else break;
+  hipState = buildHipState();
+  setTorso(0, hipState[0].y, hipState[0].rollDeg);
+  SHOULDER_REF_Z = (wp('leftUpperArm').z + wp('rightUpperArm').z) * 0.5;
+}
+
+// 2. Kalibrasi 2 iterasi kurva tinggi lutut (5 titik tepat dalam [0..KNEE_STANCE]) & telapak tangan (5 titik dalam [0..HAND_STANCE]) -> target +0.12 cm di atas lantai
+for (let cal = 0; cal < 2; cal++) {
+  const nextKnee = [];
+  for (let s = 0; s < 5; s++) {
+    const fi = (3 + Math.round((s / 4) * KNEE_STANCE_F)) % N;
+    const p = fi / N, st = hipState[fi];
+    setTorso(p, st.y, st.rollDeg);
+    const trK = limbTraj(mod(p + LIMB_OFF.rightKnee), KNEE_STANCE, KNEE_FRONT, kneeGroundAt, 0.19 * L1);
+    solveCrawlLeg('right', -1, V(-KNEE_X, trK.y, trK.z), trK);
+    nextKnee.push(kneeGroundLut[s] - (minYOf(/Right(Up)?Leg/) - 0.12 * cm));
+  }
+  kneeGroundLut = nextKnee;
+  hipState = buildHipState();
+  setTorso(0, hipState[0].y, hipState[0].rollDeg);
+  SHOULDER_REF_Z = (wp('leftUpperArm').z + wp('rightUpperArm').z) * 0.5;
+
+  const nextWrist = [];
+  for (let s = 0; s < 5; s++) {
+    const fi = Math.round((s / 4) * HAND_STANCE_F);
+    const p = fi / N, st = hipState[fi];
+    setTorso(p, st.y, st.rollDeg);
+    const trH = limbTraj(mod(p + LIMB_OFF.leftHand), HAND_STANCE, HAND_FRONT, wristGroundAt, HAND_LIFT);
+    solveCrawlArm('left', 1, V(HAND_X, trH.y, SHOULDER_REF_Z + trH.z), trH);
+    nextWrist.push(wristGroundLut[s] - (minYOf(/LeftHand/) - 0.12 * cm));
+  }
+  wristGroundLut = nextWrist;
+}
 
 const rec = recorder(rig, FPS);
 const contact = { leftHand: [], rightHand: [], leftKnee: [], rightKnee: [] };
@@ -201,18 +288,18 @@ for (let i = 0; i <= N; i++) {
 
   for (const [side, sx, key] of [['left', 1, 'leftHand'], ['right', -1, 'rightHand']]) {
     const q = mod(p + LIMB_OFF[key]);
-    const tr = limbTraj(q, HAND_STANCE, HAND_FRONT, WRIST_GROUND_Y, HAND_LIFT);
+    const tr = limbTraj(q, HAND_STANCE, HAND_FRONT, wristGroundAt, HAND_LIFT);
     const res = solveCrawlArm(side, sx, V(sx * HAND_X, tr.y, SHOULDER_REF_Z + tr.z), tr);
     maxArmMiss = Math.max(maxArmMiss, res.miss); elbows.push(res.elbowDeg);
     const actual = wp(side + 'Hand');
-    contact[key].push({ q, z: actual.z, y: actual.y - WRIST_GROUND_Y, stance: tr.stance });
+    contact[key].push({ q, z: actual.z, y: actual.y - wristGroundAt(q), stance: tr.stance });
   }
   for (const [side, sx, key] of [['left', 1, 'leftKnee'], ['right', -1, 'rightKnee']]) {
     const q = mod(p + LIMB_OFF[key]);
-    const tr = limbTraj(q, KNEE_STANCE, KNEE_FRONT, KNEE_GROUND_Y, 0.19 * L1);
+    const tr = limbTraj(q, KNEE_STANCE, KNEE_FRONT, kneeGroundAt, 0.19 * L1);
     const res = solveCrawlLeg(side, sx, V(sx * KNEE_X, tr.y, tr.z), tr);
     maxKneeMiss = Math.max(maxKneeMiss, res.miss); knees.push(res.kneeDeg);
-    contact[key].push({ q, z: res.kneePos.z, y: res.kneePos.y - KNEE_GROUND_Y, stance: tr.stance });
+    contact[key].push({ q, z: res.kneePos.z, y: res.kneePos.y - kneeGroundAt(q), stance: tr.stance });
   }
   rec.push(i);
 
@@ -227,8 +314,15 @@ for (let i = 0; i <= N; i++) {
 }
 
 const colliders = [{ id: 'floor', type: 'plane', normal: [0, 1, 0], d: 0, visual: false }];
+// Deklarasi kontak terpisah per tangan & per lutut tepat selama fase tumpuannya (setiap titik tumpu wajib menempel <= 0.5 cm!)
 const contacts = [
-  { parts: ['leftHand', 'rightHand', 'leftThigh', 'rightThigh', 'leftShin', 'rightShin', 'leftFoot', 'rightFoot'], collider: 'floor', t0: 0, t1: +T.toFixed(4) },
+  { part: 'leftHand', collider: 'floor', t0: 0, t1: +(HAND_STANCE_F / FPS).toFixed(4) },
+  { part: 'leftHand', collider: 'floor', t0: +T.toFixed(4), t1: +T.toFixed(4) },
+  { part: 'rightHand', collider: 'floor', t0: 0, t1: +((HAND_STANCE_F - 30) / FPS).toFixed(4) },
+  { part: 'rightHand', collider: 'floor', t0: +(30 / FPS).toFixed(4), t1: +T.toFixed(4) },
+  { parts: ['leftThigh', 'leftShin'], collider: 'floor', t0: 0, t1: +((KNEE_STANCE_F - 27) / FPS).toFixed(4) },
+  { parts: ['leftThigh', 'leftShin'], collider: 'floor', t0: +(33 / FPS).toFixed(4), t1: +T.toFixed(4) },
+  { parts: ['rightThigh', 'rightShin'], collider: 'floor', t0: +(3 / FPS).toFixed(4), t1: +((3 + KNEE_STANCE_F) / FPS).toFixed(4) },
 ];
 const clipOut = cli.clipPath('crawl');
 rec.save(clipOut, {

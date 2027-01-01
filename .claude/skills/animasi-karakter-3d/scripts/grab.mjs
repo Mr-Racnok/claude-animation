@@ -15,6 +15,7 @@ const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 const FPS = 30, T = 5.4, N = Math.round(T * FPS);
 const hipYStand = hipY - 0.5 * ls;
 const FOOT_X = Math.max(hipHalfW * 1.45, 11.8 * ls);
+const FLAT_ANKLE_Y = rig.measureFootClearY(0) + 0.10 * cm;
 const ARM_MAX = (UA_LEN + FA_LEN) * 0.992;
 
 // Meja & botol proporsional terhadap tinggi pinggul & jangkauan lengan aktual model!
@@ -32,18 +33,19 @@ const Q_RIGHT_GRASP = new THREE.Quaternion().setFromRotationMatrix(
   new THREE.Matrix4().makeBasis(Y.clone(), Z.clone(), X.clone())
 );
 const Q_GRASP_AT_TABLE = qAxis(Y, -10).multiply(Q_RIGHT_GRASP);
-// Offset pusat silinder diukur langsung dari panjang pangkal jari (knuckleDist), rasio jari, & tebal telapak (palmThick) + radius botol!
+// Offset pusat silinder awal, lalu dikalibrasi eksak terhadap kulit tangan kanan ter-skinning agar menempel +0.10 cm (0 tembus, 0 melayang!)
 const fingerExtra = Math.max(0, (m.handLen / Math.max(armLen, 1e-4) - 0.45) * 6.0 * cm);
 const GRASP_LOCAL = V(0, m.knuckleDist * 0.74, OBJ_R + Math.max(2.6 * armS, m.palmThick * 0.52) + fingerExtra);
-const WRIST_AT_OBJ = OBJ_REST.clone().sub(GRASP_LOCAL.clone().applyQuaternion(Q_GRASP_AT_TABLE));
-const WRIST_PRE_GRASP = WRIST_AT_OBJ.clone().add(V(-1.6 * armS, 0, -0.6 * armS));
+let WRIST_AT_OBJ = OBJ_REST.clone().sub(GRASP_LOCAL.clone().applyQuaternion(Q_GRASP_AT_TABLE));
+let WRIST_PRE_GRASP = WRIST_AT_OBJ.clone().add(V(-1.6 * armS, 0, -0.6 * armS));
 const BOTTLE_GRIP = {
   index: [16, 42, 46], middle: [16, 44, 46], ring: [12, 38, 40], pinky: [6, 28, 30],
   spread: 2.0,
   thumb: { opp: 22, curl1: -18, curl2: 16, curl3: 14, roll: -32 },
 };
 
-const T_REACH_END = 1.35, T_GRASP_DONE = 1.70, T_LIFT_TOP = 2.65, T_HOLD_END = 3.25, T_PLACE = 4.15, T_RELEASE = 4.50;
+// Semua titik transisi jatuh tepat pada keyframe 30fps (kelipatan 0.10 dtk = 3 frame)!
+const T_REACH_END = 1.30, T_GRASP_DONE = 1.70, T_LIFT_TOP = 2.60, T_HOLD_END = 3.20, T_PLACE = 4.20, T_RELEASE = 4.50;
 function evalCurve(t, pts) {
   if (t <= pts[0][0]) return pts[0][1];
   for (let i = 0; i < pts.length - 1; i++) {
@@ -146,7 +148,7 @@ function pose(t, hY) {
   else if (t < T_RELEASE) setHandBlend('right', BOTTLE_GRIP, 'openReach', smooth((t - T_PLACE) / (T_RELEASE - T_PLACE)));
   else setHandBlend('right', 'openReach', 'relaxed', smooth((t - T_RELEASE) / (T - T_RELEASE)));
 
-  const isHeld = t >= T_GRASP_DONE && t <= T_PLACE;
+  const isHeld = t >= T_GRASP_DONE - 1e-6 && t <= T_PLACE + 1e-6;
   let objPos, objQuat;
   if (isHeld) {
     const qH = wq('rightHand');
@@ -164,13 +166,34 @@ function pose(t, hY) {
 
   let maxLegMiss = 0;
   for (const [side, sx] of [['left', 1], ['right', -1]]) {
-    const fPos = V(sx * FOOT_X, ankleY, hipZRest + (sx < 0 ? 3 * ls : -2 * ls));
+    const fPos = V(sx * FOOT_X, FLAT_ANKLE_Y, hipZRest + (sx < 0 ? 3 * ls : -2 * ls));
     const turnout = sx * 5;
     maxLegMiss = Math.max(maxLegMiss, leg(side, fPos, V(Math.sin(rad(turnout)), 0, Math.cos(rad(turnout)))));
     setWorld(side + 'Foot', qAxis(Y, turnout).multiply(rest[side + 'Foot'].wq));
   }
   rig.obj.updateMatrixWorld(true);
   return { armMiss: armRes.miss, legMiss: maxLegMiss, objPos, objQuat };
+}
+
+// Kalibrasi eksak jarak tangan kanan -> botol saat BOTTLE_GRIP (t = T_GRASP_DONE) agar menempel pas +0.08 cm (0 tembus, <= 0.15 cm celah di semua model!)
+for (let cal = 0; cal < 4; cal++) {
+  const r = pose(T_GRASP_DONE, hipYStand - 1.5 * ls);
+  const invQ = r.objQuat.clone().invert();
+  const pts = rig.samplePartVerts(/RightHand/);
+  const lv = V();
+  let minSigned = 1e9;
+  for (let kIdx = 0; kIdx < pts.length; kIdx += 3) {
+    lv.set(pts[kIdx] - r.objPos.x, pts[kIdx + 1] - r.objPos.y, pts[kIdx + 2] - r.objPos.z).applyQuaternion(invQ);
+    const dr = Math.hypot(lv.x, lv.z) - OBJ_R;
+    const dy = Math.abs(lv.y) - OBJ_H * 0.5;
+    const sd = (dr < 0 && dy < 0) ? Math.max(dr, dy) : Math.hypot(Math.max(dr, 0), Math.max(dy, 0));
+    if (sd < minSigned) minSigned = sd;
+  }
+  const err = minSigned - 0.08 * cm;
+  if (Math.abs(err) < 0.02 * cm) break;
+  GRASP_LOCAL.z -= err * 0.85;
+  WRIST_AT_OBJ = OBJ_REST.clone().sub(GRASP_LOCAL.clone().applyQuaternion(Q_GRASP_AT_TABLE));
+  WRIST_PRE_GRASP = WRIST_AT_OBJ.clone().add(V(-1.6 * armS, 0, -0.6 * armS));
 }
 
 const hipYs = [];
@@ -180,7 +203,7 @@ for (let i = 0; i <= N; i++) {
   let y = hipYStand - 1.5 * ls * reachW;
   pose(t, y);
   for (const [side, sx] of [['left', 1], ['right', -1]]) {
-    const h = wp(side + 'UpperLeg'), f = V(sx * FOOT_X, ankleY, hipZRest + (sx < 0 ? 3 * ls : -2 * ls)), maxR = (rig.L1 + rig.L2) * 0.994;
+    const h = wp(side + 'UpperLeg'), f = V(sx * FOOT_X, FLAT_ANKLE_Y, hipZRest + (sx < 0 ? 3 * ls : -2 * ls)), maxR = (rig.L1 + rig.L2) * 0.994;
     const flat = Math.hypot(f.x - h.x, f.z - h.z);
     y = Math.min(y, y - (h.y - f.y - Math.sqrt(Math.max(maxR * maxR - flat * flat, 0))));
   }
@@ -226,7 +249,7 @@ const colliders = [
 const contacts = [
   { part: 'leftFoot', collider: 'floor', t0: 0, t1: T },
   { part: 'rightFoot', collider: 'floor', t0: 0, t1: T },
-  { part: 'rightHand', collider: 'bottle', t0: +(T_REACH_END - 0.10).toFixed(2), t1: +(T_RELEASE + 0.05).toFixed(2) },
+  { part: 'rightHand', collider: 'bottle', t0: T_GRASP_DONE, t1: T_PLACE },
 ];
 const clipOut = cli.clipPath('grab');
 rec.save(clipOut, {

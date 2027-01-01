@@ -12,15 +12,17 @@ const ls = m.legScale * cm;
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 
 const FPS = 60, N = 96, T = N / FPS;
-const T_CROUCH_START = 0.14, T_CROUCH_LOW = 0.49, T_TAKEOFF = 0.65, T_LAND = 1.07, T_RECOVER_LOW = 1.24, T_RECOVER_END = 1.46;
+// Selaraskan T_TAKEOFF (39/60 = 0.65) & T_LAND (63/60 = 1.05) tepat di keyframe 60fps agar sub-frame pendaratan tidak melayang!
+const T_CROUCH_START = 0.14, T_CROUCH_LOW = 0.49, T_TAKEOFF = 0.65, T_LAND = 1.05, T_RECOVER_LOW = 1.24, T_RECOVER_END = 1.46;
 const FOOT_X = Math.max(hipHalfW * 1.35, 11.2 * k);
 const BALL = { y: toeJointY - ankleY, z: m.ballFwd };
 const hipYStand = hipY - 0.3 * ls;
 const JUMP_H = 39 * ls;
+const footClearY = rig.makeFootClearLUT(-50, 10, 5);
 
 function rollBall(pitchDeg) {
   const a = rad(pitchDeg), y = -BALL.y, z = -BALL.z;
-  return { z: hipZRest + BALL.z + z * Math.cos(a) - y * Math.sin(a), y: ankleY + BALL.y + y * Math.cos(a) + z * Math.sin(a), pitch: pitchDeg };
+  return { z: hipZRest + BALL.z + z * Math.cos(a) - y * Math.sin(a), y: footClearY(pitchDeg) + 0.10 * cm, pitch: pitchDeg };
 }
 function evalCurve(t, pts) {
   if (t <= pts[0][0]) return pts[0][1];
@@ -50,11 +52,11 @@ function hipTargetAt(t) {
 }
 
 function footAt(t) {
-  if (t < T_TAKEOFF) {
+  if (t <= T_TAKEOFF + 1e-6) {
     const pushU = clamp((t - 0.56) / (T_TAKEOFF - 0.56), 0, 1);
     return { ...rollBall(-40 * smooth(pushU)), grounded: true };
   }
-  if (t <= T_LAND) {
+  if (t < T_LAND - 1e-6) {
     const u = (t - T_TAKEOFF) / (T_LAND - T_TAKEOFF);
     const r0 = rollBall(-40), r1 = rollBall(-24);
     const parab = 4 * u * (1 - u);

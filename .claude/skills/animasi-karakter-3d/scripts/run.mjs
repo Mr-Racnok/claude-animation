@@ -12,7 +12,8 @@ const ls = m.legScale * cm; // 1.0 pada model.fbx (cm), 0.00936 pada pria-remaja
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 const mod = x => ((x % 1) + 1) % 1;
 
-const FPS = 60, N = 42, T = N / FPS, STANCE = 0.32;
+// STANCE = 13/42 (~0.3095) tepat di keyframe 13 & 34 (60fps) sehingga transisi stance->flight tidak jatuh di tengah sub-frame!
+const FPS = 60, N = 42, T = N / FPS, STANCE_FRAMES = 13, STANCE = STANCE_FRAMES / N;
 const SPEED = 325 * ls;
 const STEP = SPEED * T / 2;
 const FRONT = 24 * ls;
@@ -20,9 +21,12 @@ const FOOT_X = Math.max(hipHalfW * 1.10, 8.6 * k);
 const HEEL = { y: -m.soleDrop, z: -m.heelBack };
 const BALL = { y: toeJointY - ankleY, z: m.ballFwd };
 
+// Kalibrasi tabel kontur telapak kaki tiap 5° (-50°..+15°) langsung dari mesh kulit ter-skinning!
+const footClearY = rig.makeFootClearLUT(-50, 15, 5);
+
 function roll(flatZ, pitch, pivot) {
   const a = rad(pitch), y = -pivot.y, z = -pivot.z;
-  return { z: flatZ + pivot.z + z * Math.cos(a) - y * Math.sin(a), y: ankleY + pivot.y + y * Math.cos(a) + z * Math.sin(a), pitch };
+  return { z: flatZ + pivot.z + z * Math.cos(a) - y * Math.sin(a), y: footClearY(pitch) + 0.10 * cm, pitch };
 }
 function stanceFoot(p) {
   const flatZ = FRONT - SPEED * T * p;
@@ -176,9 +180,9 @@ for (let i = 0; i <= N; i++) {
 
 const colliders = [{ id: 'floor', type: 'plane', normal: [0, 1, 0], d: 0, visual: false }];
 const contacts = [
-  { part: 'leftFoot', collider: 'floor', t0: 0, t1: +(STANCE * T).toFixed(3) },
-  { part: 'leftFoot', collider: 'floor', t0: +(T - 0.02).toFixed(3), t1: +T.toFixed(4) },
-  { part: 'rightFoot', collider: 'floor', t0: +(0.5 * T).toFixed(3), t1: +((0.5 + STANCE) * T).toFixed(3) },
+  { part: 'leftFoot', collider: 'floor', t0: 0, t1: +(STANCE_FRAMES / FPS).toFixed(4) },
+  { part: 'leftFoot', collider: 'floor', t0: +T.toFixed(4), t1: +T.toFixed(4) },
+  { part: 'rightFoot', collider: 'floor', t0: +(0.5 * T).toFixed(4), t1: +((N / 2 + STANCE_FRAMES) / FPS).toFixed(4) },
 ];
 const clipOut = cli.clipPath('run');
 rec.save(clipOut, {

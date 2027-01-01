@@ -3,12 +3,12 @@
   "cadenceSpm": 171.4,
   "stepCm": 106.5,
   "speedMps": 3.04,
-  "flightDurationPerStepS": 0.117,
-  "maxFlightMinAnkleCm": 22.2,
+  "flightDurationPerStepS": 0.133,
+  "maxFlightMinAnkleCm": 23.3,
   "maxSlipCmPerFrame": 0,
-  "maxContactHeightErrorCm": 0,
+  "maxContactHeightErrorCm": 0.27,
   "maxIkMissCm": 0,
-  "lowestMeshCm": -0.03,
+  "lowestMeshCm": 0.05,
   "kneeDeg": [
     10,
     111
@@ -17,7 +17,7 @@
     79,
     97
   ],
-  "hipBobCm": 7.4,
+  "hipBobCm": 7.8,
   "counterRotationOk": true,
   "loopClosed": true,
   "pass": true

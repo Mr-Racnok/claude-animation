@@ -3,10 +3,10 @@
   "durationS": 8,
   "stairSteps": 4,
   "totalClimbCm": 70,
-  "maxSlipCmPerFrame": 0.002,
+  "maxSlipCmPerFrame": 0.301,
   "maxIkMissCm": 0.01,
-  "lowestFloorMeshCm": 0.25,
-  "stopKneeDeg": 17,
-  "topLandingKneeDeg": 17,
+  "lowestFloorMeshCm": 0.08,
+  "stopKneeDeg": 15,
+  "topLandingKneeDeg": 15,
   "pass": true
 }

@@ -1,7 +1,7 @@
 // Verifikator otomatis INDEPENDEN multi-model (FBX & GLB, unit cm maupun meter):
 // - Menerima --model <path> --bone-map <path> --rig-limits <path> --out-dir <dir> (output terpisah per model!)
-// - TIDAK percaya report.pass dari generator; menghitung sendiri tabrakan berbasis vertex ter-skinning (all frames + sub-frame + swept + self-collision) via collision.mjs!
-// - Menjalankan 4 TES NEGATIF wajib (ukuran & posisi dihitung dari ukuran rig aktual) -> verifier HARUS GAGAL pada semua tes negatif!
+// - TIDAK percaya report.pass dari generator; menghitung sendiri tabrakan & jarak menempel (anti-melayang <= 0.5 cm) berbasis vertex ter-skinning via collision.mjs!
+// - Menjalankan 5 TES NEGATIF wajib (box, mesh BVH, anti-tunneling, self-collision, tangan melayang 3 cm) -> verifier HARUS GAGAL pada semua tes negatif!
 // Pakai:
 //   node .claude/skills/animasi-karakter-3d/scripts/verify-all.mjs [--model pria-remaja.glb --bone-map bone-map-pria-remaja.json --rig-limits rig-limits-pria-remaja.json] [--fast] [--render] [--only=a,b]
 import { spawnSync } from 'node:child_process';
@@ -9,8 +9,8 @@ import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
-import { loadRig, parseCliArgs, V, deg } from './rig.mjs';
-import { createSkinSampler, checkClipCollisions, applyClipPoseAtTime } from './collision.mjs';
+import { loadRig, parseCliArgs, V, deg, clamp } from './rig.mjs';
+import { createSkinSampler, checkClipCollisions, applyClipPoseAtTime, MAX_GAP_CM } from './collision.mjs';
 import { renderFramesData } from './render.mjs';
 
 const cli = parseCliArgs(process.argv.slice(2));
@@ -44,7 +44,7 @@ const rig = await loadRig(cli.model, { boneMap: cli.boneMap, rigLimits: cli.rigL
 const sampler = createSkinSampler(rig);
 
 console.log(`=== MODEL: ${cli.model} (tinggi=${(rig.height * rig.unitToCm).toFixed(1)} cm, satuan=${rig.unitToCm > 10 ? 'meter' : 'cm'}, out=${cli.outDir}) ===`);
-console.log(`Verifikasi independen ${CLIPS.length} klip (${fast ? '--fast' : 'regen penuh'} + cek tabrakan ${sampler.count} vertex ter-skinning, sub-frame, swept & self-collision)...\n`);
+console.log(`Verifikasi independen ${CLIPS.length} klip (${fast ? '--fast' : 'regen penuh'} + cek tabrakan & anti-melayang <= ${MAX_GAP_CM}cm pada ${sampler.count} vertex ter-skinning)...\n`);
 
 const results = [];
 let allPass = true;
@@ -131,32 +131,35 @@ for (const item of CLIPS) {
     decl: colRes ? colRes.maxDeclaredPenCm : '-',
     undecl: colRes ? colRes.maxUndeclaredPenCm : '-',
     self: colRes ? colRes.maxSelfPenCm : '-',
+    gap: colRes ? colRes.maxFloatingGapCm : '-',
     tun: colRes ? colRes.tunnelCount : '-',
     loop: clip?.loop ? (loopOk ? 'OK' : 'PUTUS') : 'non-loop',
     time: ((Date.now() - t0) / 1000).toFixed(1) + 's',
     note: errMsg || (!schemaOk ? 'schema/colliders hilang' : !loopOk ? 'loop putus' : !hasPreview ? 'png hilang' : worstStr),
     issues: colRes?.issues || [],
+    perContact: colRes?.perContact || [],
     selfDetail: colRes?.selfCollision || null,
   });
 }
 
 if (existsSync(cli.framesPath())) unlinkSync(cli.framesPath());
 
-const header = `${pad('KLIP', 8)} ${pad('STATUS', 7)} ${pad('DECL', 6)} ${pad('UNDECL', 7)} ${pad('SELF', 6)} ${pad('TUN', 4)} ${pad('LOOP', 9)} ${pad('WAKTU', 6)} PELANGGARAN TERBURUK`;
+const header = `${pad('KLIP', 8)} ${pad('STATUS', 7)} ${pad('DECL', 6)} ${pad('UNDECL', 7)} ${pad('SELF', 6)} ${pad('GAP', 7)} ${pad('TUN', 4)} ${pad('LOOP', 9)} ${pad('WAKTU', 6)} PELANGGARAN TERBURUK`;
 console.log(header);
 console.log('-'.repeat(header.length + 28));
 for (const r of results) {
-  console.log(`${pad(r.name, 8)} ${pad(r.status, 7)} ${pad(r.decl, 6)} ${pad(r.undecl, 7)} ${pad(r.self, 6)} ${pad(r.tun, 4)} ${pad(r.loop, 9)} ${pad(r.time, 6)} ${r.note}`);
+  console.log(`${pad(r.name, 8)} ${pad(r.status, 7)} ${pad(r.decl, 6)} ${pad(r.undecl, 7)} ${pad(r.self, 6)} ${pad(r.gap, 7)} ${pad(r.tun, 4)} ${pad(r.loop, 9)} ${pad(r.time, 6)} ${r.note}`);
 }
 
 const failing = results.filter(r => r.issues.length > 0);
 if (failing.length > 0) {
   console.log('\n=== RINCIAN PELANGGARAN PER KLIP ===');
   for (const r of failing) {
-    console.log(`[${r.name}] self=(L:${r.selfDetail?.leftArmTorsoCm}cm R:${r.selfDetail?.rightArmTorsoCm}cm legs:${r.selfDetail?.legLegCm}cm)`);
-    for (const iss of r.issues.slice(0, 8)) {
+    console.log(`[${r.name}] maxGap=${r.gap}cm self=(L:${r.selfDetail?.leftArmTorsoCm}cm R:${r.selfDetail?.rightArmTorsoCm}cm legs:${r.selfDetail?.legLegCm}cm)`);
+    for (const iss of r.issues.slice(0, 10)) {
       console.log(`  - ${iss.kind.padEnd(20)} ${iss.part} -> ${iss.collider} : ${iss.maxDepthCm} cm @${iss.t}s (${iss.count} hits)`);
     }
+    if (r.issues.length > 10) console.log(`  ... (+${r.issues.length - 10} pelanggaran lainnya)`);
   }
 }
 
@@ -234,11 +237,78 @@ if (existsSync(idleClipPath)) {
   const nsOk = !ns.pass && ns.maxSelfPenCm > 2.0;
   console.log(`NEG-4 SELF-LENGAN-DADA : detektor=${ns.pass ? 'LULUS (SALAH!)' : 'GAGAL (BENAR)'} self=${ns.maxSelfPenCm}cm`);
   if (!nsOk) negAllCaught = false;
+
+  // Negatif 5: Cek melayang — tangan kanan menempel persis di benda (0 cm) lalu digeser 3 cm menjauh -> HARUS GAGAL!
+  function solveRightArmAt(wristTarget, handWorldQ) {
+    const sh = rig.wp('rightUpperArm');
+    const rUA = sh.distanceTo(rig.wp('rightLowerArm'));
+    const rFA = rig.wp('rightLowerArm').distanceTo(rig.wp('rightHand'));
+    const diff = wristTarget.clone().sub(sh);
+    const len = clamp(diff.length(), Math.abs(rUA - rFA) + 2 * cm, (rUA + rFA) * 0.994);
+    const dir = diff.clone().normalize();
+    const poleDir = V(-0.65, -0.60, -0.45).normalize();
+    const ang = Math.acos(clamp((rUA ** 2 + len ** 2 - rFA ** 2) / (2 * rUA * len), -1, 1));
+    const pole = poleDir.clone().addScaledVector(dir, -poleDir.dot(dir)).normalize();
+    const elbow = sh.clone().addScaledVector(dir, rUA * Math.cos(ang)).addScaledVector(pole, rUA * Math.sin(ang));
+    rig.aim('rightUpperArm', 'rightLowerArm', elbow.clone().sub(sh));
+    rig.aim('rightLowerArm', 'rightHand', wristTarget.clone().sub(rig.wp('rightLowerArm')));
+    rig.setWorld('rightHand', handWorldQ);
+    rig.obj.updateMatrixWorld(true);
+  }
+  const eulerDeg = k => {
+    const e = new THREE.Euler().setFromQuaternion(rig.rest[k].q.clone().invert().multiply(rig.B[k].quaternion), 'XYZ');
+    return [e.x, e.y, e.z].map(a => +deg(a).toFixed(3));
+  };
+  const staticIdle = {
+    ...shortIdle,
+    tracks: shortIdle.tracks.map(tr => ({ ...tr, keys: tr.keys.map(k => ({ t: k.t, v: tr.keys[0].v })) })),
+  };
+
+  // Pose baseline: tangan kanan menyentuh persis permukaan silinder (0.00 cm)
+  applyClipPoseAtTime(rig, staticIdle, 0);
+  rig.setArmDirs('right', V(-0.22, -0.78, 0.58), V(-0.10, -0.15, 0.98), 0);
+  const baseHandWQ = rig.wq('rightHand').clone();
+  const baseWristW = rig.wp('rightHand').clone();
+  const baseArmRots = {
+    [rig.B.rightUpperArm.name]: eulerDeg('rightUpperArm'),
+    [rig.B.rightLowerArm.name]: eulerDeg('rightLowerArm'),
+    [rig.B.rightHand.name]: eulerDeg('rightHand'),
+  };
+  const handBuf = sampler.sampleWorldPositions();
+  let hx = 0, hy = 0, hz = -1e9;
+  for (const vi of sampler.partVertIndices.rightHand || []) {
+    const vz = handBuf[vi * 3 + 2];
+    if (vz > hz) { hx = handBuf[vi * 3]; hy = handBuf[vi * 3 + 1]; hz = vz; }
+  }
+  const objR = 3.2 * cm, objH = 18 * cm;
+  const handPropCol = { id: 'neg_hand_obj', type: 'cylinder', center: [hx, hy, hz + objR], radius: objR, height: objH, axis: 'y' };
+  const makeHandClip = armRots => ({
+    ...staticIdle,
+    colliders: [...staticIdle.colliders, handPropCol],
+    contacts: [...staticIdle.contacts, { part: 'rightHand', collider: 'neg_hand_obj', t0: 0, t1: staticIdle.duration }],
+    tracks: staticIdle.tracks.map(tr => armRots[tr.bone] ? { ...tr, keys: tr.keys.map(k => ({ t: k.t, v: armRots[tr.bone] })) } : tr),
+  });
+  const baseHandRes = checkClipCollisions(rig, makeHandClip(baseArmRots), { sampler, substeps: 1, checkSelf: false });
+  const baseObjGap = baseHandRes.perContact.find(c => c.collider === 'neg_hand_obj')?.maxGapCm ?? 999;
+
+  // Geser tangan kanan 3.0 cm menjauh (-Z) dari benda -> WAJIB GAGAL (FLOATING_CONTACT ~3.0 cm)!
+  applyClipPoseAtTime(rig, staticIdle, 0);
+  solveRightArmAt(baseWristW.clone().add(V(0, 0, -3.0 * cm)), baseHandWQ);
+  const shiftedArmRots = {
+    [rig.B.rightUpperArm.name]: eulerDeg('rightUpperArm'),
+    [rig.B.rightLowerArm.name]: eulerDeg('rightLowerArm'),
+    [rig.B.rightHand.name]: eulerDeg('rightHand'),
+  };
+  const nf = checkClipCollisions(rig, makeHandClip(shiftedArmRots), { sampler, substeps: 1, checkSelf: false });
+  const shiftedObjGap = nf.perContact.find(c => c.collider === 'neg_hand_obj')?.maxGapCm ?? 0;
+  const nfOk = baseHandRes.pass && baseObjGap <= 0.1 && !nf.pass && shiftedObjGap >= 2.8 && nf.issues.some(i => i.kind === 'FLOATING_CONTACT');
+  console.log(`NEG-5 TANGAN-GESER-3CM : tempel=${baseObjGap}cm(${baseHandRes.pass ? 'LULUS' : 'GAGAL'}) -> geser3cm: detektor=${nf.pass ? 'LULUS (SALAH!)' : 'GAGAL (BENAR)'} gap=${shiftedObjGap}cm`);
+  if (!nfOk) negAllCaught = false;
 } else {
   console.log('Tes negatif tidak bisa dijalankan (idle clip belum ada).');
   negAllCaught = false;
 }
 
 const passed = results.filter(r => r.status === 'LULUS').length;
-console.log(`\nRINGKASAN [${cli.modelStem}]: ${passed}/${results.length} LULUS | TES NEGATIF: ${negAllCaught ? '4/4 TERTANGKAP' : 'ADA YANG LOLOS!'}`);
+console.log(`\nRINGKASAN [${cli.modelStem}]: ${passed}/${results.length} LULUS | TES NEGATIF: ${negAllCaught ? '5/5 TERTANGKAP' : 'ADA YANG LOLOS!'}`);
 process.exit(allPass && negAllCaught ? 0 : 1);

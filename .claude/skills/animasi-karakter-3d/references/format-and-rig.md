@@ -60,7 +60,7 @@ Semua generator (`idle`, `walk`, `run`, `jump`, `sit`, `stairs`, `grab`, `swim`,
 - **Deklarasi Kontak Sah Wajib (`contacts`)**:
   - `{ part: "leftFoot", collider: "floor", t0: 0, t1: 1.05 }` atau `{ parts: ["torso", "leftThigh", "rightThigh"], collider: "bench_top", t0: 5.8, t1: 8.0 }`.
   - Nama bagian tubuh valid (`boneNameToPart`): `head`, `torso`, `leftUpperArm`, `leftForearm`, `leftHand`, `rightUpperArm`, `rightForearm`, `rightHand`, `leftThigh`, `leftShin`, `leftFoot`, `rightThigh`, `rightShin`, `rightFoot`.
-  - Batas tembus keras pada kontak sah: **`<= 0,5 cm`** (`MAX_PENETRATION_CM = 0.5`). Kontak di luar deklarasi gagal jika `> 0,05 cm` atau terjadi tunneling antar-frame.
+  - Batas keras pada kontak sah: tembus maksimal **`<= 0,5 cm`** (`MAX_PENETRATION_CM = 0.5`) **dan** jarak melayang maksimal **`<= 0,5 cm`** (`MAX_GAP_CM = 0.5`) selama rentang `[t0, t1]`. Kontak di luar deklarasi gagal jika `> 0,05 cm` atau terjadi tunneling antar-frame.
 
 ## 2. Inventaris 50 Tulang di `rig.mjs`
 

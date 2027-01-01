@@ -11,7 +11,8 @@ const { k, cm, unitToCm: uCm, ankleY, toeJointY, hipZ, legLen, hipHalfW } = m;
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 const mod = x => ((x % 1) + 1) % 1;
 
-const T = 1.05, FPS = 60, N = Math.round(T * FPS), STANCE = 0.6;
+// N = 60 (genap, T = 1.00s, STANCE = 0.60) agar semua transisi tapak (0, 0.10, 0.50, 0.60, 1.00) jatuh tepat di keyframe 60fps!
+const T = 1.00, FPS = 60, N = Math.round(T * FPS), STANCE = 0.6;
 const STEP = 0.831 * legLen; // proporsional panjang tungkai aktual (~70.6 cm pada model.fbx, ~66.1 cm pada pria-remaja)
 const SPEED = 2 * STEP / T;
 const HEEL = { y: -m.soleDrop, z: -m.heelBack };
@@ -20,11 +21,14 @@ const FRONT = 0.424 * legLen;
 const FOOT_X = Math.max(hipHalfW * 1.25, Math.abs(rest.leftFoot.wp.x));
 const armOut = 10 + Math.max(0, (m.torsoHalfW / Math.max(m.shoulderHalfW, 1e-4) - 0.88) * 14);
 
+// Kalibrasi tabel kontur telapak kaki tiap 5° (-45°..+25°) langsung dari mesh kulit ter-skinning (0 tembus, <= 0.15 cm celah!)
+const footClearY = rig.makeFootClearLUT(-45, 25, 5);
+
 function roll(flatZ, pitch, pivot) {
   const a = rad(pitch), y = -pivot.y, z = -pivot.z;
   return {
     z: flatZ + pivot.z + z * Math.cos(a) - y * Math.sin(a),
-    y: ankleY + pivot.y + y * Math.cos(a) + z * Math.sin(a),
+    y: footClearY(pitch) + 0.10 * cm,
     pitch,
   };
 }
@@ -40,7 +44,7 @@ function foot(p) {
   const mSlope = -SPEED * T * (1 - STANCE);
   const u2 = u * u, u3 = u2 * u;
   const z = (2 * u3 - 3 * u2 + 1) * a.z + (u3 - 2 * u2 + u) * mSlope + (-2 * u3 + 3 * u2) * b.z + (u3 - u2) * mSlope;
-  return { z, y: lerp(a.y, b.y, smooth(u)) + 0.082 * legLen * Math.sin(Math.PI * u) ** 2, pitch: lerp(a.pitch, b.pitch, smooth(u)) };
+  return { z, y: lerp(a.y, b.y, smooth(u)) + 0.088 * legLen * Math.sin(Math.PI * u) ** 1.25, pitch: lerp(a.pitch, b.pitch, smooth(u)) };
 }
 
 const SIDES = [['left', 1, 0], ['right', -1, 0.5]];
@@ -138,10 +142,10 @@ for (let i = 0; i <= N; i++) {
 
 const colliders = [{ id: 'floor', type: 'plane', normal: [0, 1, 0], d: 0, visual: false }];
 const contacts = [
-  { part: 'leftFoot', collider: 'floor', t0: 0, t1: +(STANCE * T).toFixed(3) },
-  { part: 'leftFoot', collider: 'floor', t0: +(T - 0.03).toFixed(3), t1: T },
-  { part: 'rightFoot', collider: 'floor', t0: 0, t1: +((STANCE - 0.5) * T).toFixed(3) },
-  { part: 'rightFoot', collider: 'floor', t0: +(0.5 * T).toFixed(3), t1: T },
+  { part: 'leftFoot', collider: 'floor', t0: 0, t1: +(STANCE * T).toFixed(4) },
+  { part: 'leftFoot', collider: 'floor', t0: +T.toFixed(4), t1: +T.toFixed(4) },
+  { part: 'rightFoot', collider: 'floor', t0: 0, t1: +((STANCE - 0.5) * T).toFixed(4) },
+  { part: 'rightFoot', collider: 'floor', t0: +(0.5 * T).toFixed(4), t1: +T.toFixed(4) },
 ];
 const clipOut = cli.clipPath('walk');
 rec.save(clipOut, {

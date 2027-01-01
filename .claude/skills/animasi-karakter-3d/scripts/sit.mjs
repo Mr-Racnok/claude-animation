@@ -25,36 +25,44 @@ const around = (side, a) => lft(a).multiplyScalar((side === 'left' ? TURN_R : -T
 const at = (side, z) => V((side === 'left' ? WALK_X : -WALK_X), 0, z * ls);
 
 const STEPS = [
-  ['right', .35, .80, at('right', 55), 0], ['left', .90, 1.35, at('left', 120), 0],
-  ['right', 1.45, 1.90, V(-WALK_X, 0, TURNZ - TURN_CLEAR), 0], ['left', 2.00, 2.40, around('left', 0), 0],
-  ['left', 2.50, 2.80, around('left', 50), 50], ['right', 2.85, 3.15, around('right', 85), 85],
-  ['left', 3.20, 3.50, around('left', 120), 120], ['right', 3.55, 3.85, around('right', 155), 155],
-  ['left', 3.90, 4.20, around('left', 180), 180], ['right', 4.25, 4.55, around('right', 180), 180],
+  ['right', 0.30, 0.80, at('right', 55), 0],
+  ['left',  0.90, 1.30, at('left', 120), 0],
+  ['right', 1.40, 1.90, V(-WALK_X, 0, TURNZ - TURN_CLEAR), 0],
+  ['left',  2.00, 2.40, around('left', 0), 0],
+  ['left',  2.50, 2.80, around('left', 50), 50],
+  ['right', 2.80, 3.10, around('right', 85), 85],
+  ['left',  3.20, 3.50, around('left', 120), 120],
+  ['right', 3.60, 3.90, around('right', 155), 155],
+  ['left',  4.00, 4.30, around('left', 180), 180],
+  ['right', 4.40, 4.70, around('right', 180), 180],
 ];
 const start = { left: { p: at('left', 0), a: 0 }, right: { p: at('right', 0), a: 0 } };
+const footClearY = rig.makeFootClearLUT(-40, 25, 5);
 
 function roll(base, a, pitch, pivot) {
   const q = qAxis(Y, a), o = pivot.clone().negate().applyAxisAngle(V(1, 0, 0), rad(-pitch));
-  return base.clone().add(V(0, ankleY, 0)).add(pivot.clone().add(o).applyQuaternion(q));
+  const pos = base.clone().add(V(0, ankleY, 0)).add(pivot.clone().add(o).applyQuaternion(q));
+  pos.y = footClearY(pitch) + 0.10 * cm;
+  return pos;
 }
 function footAt(side, t) {
   let prev = start[side];
   for (const [s, t0, t1, p, a] of STEPS) {
     if (s !== side) continue;
     const amp = clamp(p.distanceTo(prev.p) / (100 * ls), 0, 1), up = -35 * amp, down = 18 * amp;
-    if (t < t0 - .15) break;
-    if (t < t0) { const pitch = up * smooth((t - t0 + .15) / .15); return { pos: roll(prev.p, prev.a, pitch, BALL), a: prev.a, pitch, plant: 'ball', ground: prev.p }; }
-    if (t < t1) {
+    if (t < t0 - 0.15) break;
+    if (t <= t0 + 1e-6) { const pitch = up * smooth((t - t0 + 0.15) / 0.15); return { pos: roll(prev.p, prev.a, pitch, BALL), a: prev.a, pitch, plant: 'ball', ground: prev.p }; }
+    if (t < t1 - 1e-6) {
       const u = smooth((t - t0) / (t1 - t0)), a2 = lerp(prev.a, a, u);
       const pos = roll(prev.p, prev.a, up, BALL).lerp(roll(p, a, down, HEEL), u);
       pos.y += 8 * ls * Math.sin(Math.PI * u);
       if (Math.abs(a - prev.a) > 1) pos.addScaledVector(lft(a2), (side === 'left' ? 1 : -1) * 3.5 * ls * Math.sin(Math.PI * u));
       return { pos, a: a2, pitch: lerp(up, down, u), plant: null, ground: prev.p.clone().lerp(p, u) };
     }
-    if (t < t1 + .1) { const pitch = down * (1 - smooth((t - t1) / .1)); return { pos: roll(p, a, pitch, HEEL), a, pitch, plant: 'heel', ground: p }; }
+    if (t < t1 + 0.10) { const pitch = down * (1 - smooth((t - t1) / 0.10)); return { pos: roll(p, a, pitch, HEEL), a, pitch, plant: 'heel', ground: p }; }
     prev = { p, a };
   }
-  return { pos: prev.p.clone().add(V(0, ankleY, 0)), a: prev.a, pitch: 0, plant: 'ball', ground: prev.p };
+  return { pos: prev.p.clone().add(V(0, footClearY(0) + 0.10 * cm, 0)), a: prev.a, pitch: 0, plant: 'ball', ground: prev.p };
 }
 
 let body = [], head = [];
@@ -73,9 +81,10 @@ const ramp = (t, t0, t1, r) => {
 body.forEach((b, i) => { if (i / FPS <= 2.4) b.z = (TURNZ - TURN_CLEAR) * ramp(i / FPS, .3, 2.3, .4); });
 const sitAt = t => smooth((t - 4.9) / 1.6);
 
-// Tinggi pinggul saat duduk dihitung langsung dari ketebalan panggul/paha model aktual (buttBottomDrop)!
-const SIT_HIP_Y = SEAT + m.buttBottomDrop + 1.9 * cm;
+// Tinggi pinggul saat duduk dikalibrasi langsung dari kulit pantat & paha ter-skinning agar menempel +0.10 cm di atas bangku (0 melayang, 0 tembus!)
+let SIT_HIP_Y = SEAT + m.buttBottomDrop + 1.0 * cm;
 const SIT_BACK = 0.935 * L1 + TURN_CLEAR;
+const bench = { z0: +(TURNZ + 0.63 * L1).toFixed(pDec), z1: +(TURNZ + 1.64 * L1).toFixed(pDec), top: +SEAT.toFixed(pDec), half: +(45 * ls).toFixed(pDec) };
 
 function pose(i, hipY) {
   const t = i / FPS, s = sitAt(t), a = head[i], F = fwd(a), L = lft(a);
@@ -111,6 +120,18 @@ function pose(i, hipY) {
   return { feet, miss };
 }
 
+// Kalibrasi eksak SIT_HIP_Y langsung dari mesh kulit pantat/paha yang berada di atas permukaan bangku saat duduk penuh (i = N)
+for (let cal = 0; cal < 3; cal++) {
+  pose(N, rest.hips.wp.y);
+  const pts = rig.samplePartVerts(/Hips|LeftUpLeg|RightUpLeg/);
+  let minSeatY = 1e9;
+  for (let kIdx = 0; kIdx < pts.length; kIdx += 3) {
+    const x = pts[kIdx], y = pts[kIdx + 1], z = pts[kIdx + 2];
+    if (Math.abs(x) <= bench.half && z >= bench.z0 && z <= bench.z1 && y < minSeatY) minSeatY = y;
+  }
+  if (minSeatY < 1e8) SIT_HIP_Y -= (minSeatY - (SEAT + 0.10 * cm));
+}
+
 let hip = [];
 for (let i = 0; i <= N; i++) {
   let y = rest.hips.wp.y - .8 * ls; pose(i, y);
@@ -123,6 +144,23 @@ for (let i = 0; i <= N; i++) {
 const raw = [...hip];
 for (let n = 0; n < 3; n++) hip = hip.map((v, i) => (hip[Math.max(i - 1, 0)] + 2 * v + hip[Math.min(i + 1, N)]) / 4);
 hip = hip.map((v, i) => Math.min(v, raw[i] + .5 * cm));
+
+// Cari waktu eksak pertama kali pantat/paha menempel <= 0.35 cm di atas bangku saat turun duduk
+let benchTouchT = 6.5;
+for (let i = Math.round(5.8 * FPS); i <= N; i++) {
+  pose(i, hip[i]);
+  const pts = rig.samplePartVerts(/Hips|LeftUpLeg|RightUpLeg/);
+  let minGap = 1e9;
+  for (let kIdx = 0; kIdx < pts.length; kIdx += 3) {
+    const x = pts[kIdx], y = pts[kIdx + 1], z = pts[kIdx + 2];
+    const ox = Math.max(0, Math.abs(x) - bench.half);
+    const oy = Math.max(0, y - SEAT);
+    const oz = z < bench.z0 ? bench.z0 - z : (z > bench.z1 ? z - bench.z1 : 0);
+    const g = Math.hypot(ox, oy, oz);
+    if (g < minGap) minGap = g;
+  }
+  if (minGap <= 0.35 * cm) { benchTouchT = +(i / FPS).toFixed(4); break; }
+}
 
 const rec = recorder(rig, FPS), pivot = {};
 let standKnee = 0, slip = 0, miss = 0, minY = 1e9;
@@ -144,7 +182,6 @@ for (let i = 0; i <= N; i++) {
   }
 }
 
-const bench = { z0: +(TURNZ + 0.63 * L1).toFixed(pDec), z1: +(TURNZ + 1.64 * L1).toFixed(pDec), top: +SEAT.toFixed(pDec), half: +(45 * ls).toFixed(pDec) };
 const slabH = 6 * ls, legW = 4 * ls, inset = 5 * ls, benchLegH = bench.top - slabH;
 const colliders = [
   { id: 'floor', type: 'plane', normal: [0, 1, 0], d: 0, visual: false },
@@ -154,11 +191,19 @@ const colliders = [
   { id: 'bench_leg_bl', type: 'box', center: [+(-bench.half + inset).toFixed(pDec), +(benchLegH / 2).toFixed(pDec), +(bench.z1 - inset).toFixed(pDec)], size: [+legW.toFixed(pDec), +benchLegH.toFixed(pDec), +legW.toFixed(pDec)], color: '#825532' },
   { id: 'bench_leg_br', type: 'box', center: [+(bench.half - inset).toFixed(pDec), +(benchLegH / 2).toFixed(pDec), +(bench.z1 - inset).toFixed(pDec)], size: [+legW.toFixed(pDec), +benchLegH.toFixed(pDec), +legW.toFixed(pDec)], color: '#825532' },
 ];
-const contacts = [
-  { part: 'leftFoot', collider: 'floor', t0: 0, t1: DUR },
-  { part: 'rightFoot', collider: 'floor', t0: 0, t1: DUR },
-  { parts: ['torso', 'leftThigh', 'rightThigh'], collider: 'bench_top', t0: 5.8, t1: DUR },
-];
+// Bangun jendela kontak kaki-lantai persis di luar fase ayun STEPS + kontak pantat-bangku sejak benar-benar menyentuh bangku
+const contacts = [];
+for (const side of ['left', 'right']) {
+  const part = side + 'Foot';
+  let cur = 0;
+  for (const [s, t0, t1] of STEPS) {
+    if (s !== side) continue;
+    if (t0 > cur + 1e-4) contacts.push({ part, collider: 'floor', t0: +cur.toFixed(4), t1: +t0.toFixed(4) });
+    cur = t1;
+  }
+  if (DUR > cur + 1e-4) contacts.push({ part, collider: 'floor', t0: +cur.toFixed(4), t1: DUR });
+}
+contacts.push({ parts: ['torso', 'leftThigh', 'rightThigh'], collider: 'bench_top', t0: benchTouchT, t1: DUR });
 rec.save(cli.clipPath('sit'), { name: 'sit', duration: DUR, loop: false, props: { bench }, colliders, contacts });
 const report = {
   model: cli.model,
